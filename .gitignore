@@ -1,0 +1,15 @@
+# Private notes and reviews (not for the public repo)
+developer_resources/project_notes.md
+developer_resources/proposal_feedback.md
+
+# Secrets and local environment
+.env
+*.pem
+*.p8
+
+# Python and dbt artifacts
+__pycache__/
+.venv/
+target/
+dbt_packages/
+logs/

@@ -1,0 +1,181 @@
+# learningPath — Technical Manual
+
+> Status: planned design. Object names, thresholds, and commands below are the target
+> implementation and will be updated as components are built. See
+> [high_level_design.md](high_level_design.md) for the architecture and the reasons
+> behind it.
+
+## 1. Environment
+| Item | Value |
+| --- | --- |
+| Snowflake account | Bootcamp account |
+| Code repository | `https://github.com/MahnazAkbariKasten/learningPath` (Git-connected Snowsight workspace `learningPath`, API integration `MANA_GITHUB_INTEGRATION`) |
+| Database / schema | `BOOTCAMP.STUDENT_MANA` (sub-schemas or prefixes for raw, staging, marts) |
+| Warehouse | `COMPUTE_WH` |
+| Role | `ALL_USERS_ROLE` |
+| Transformation | dbt (Snowflake adapter) |
+| AI | Snowflake Cortex AI functions (extraction, classification fallback, agent reasoning) |
+| Frontend | Streamlit in Snowflake |
+| Language | Python 3 for loaders, agent, and app |
+
+Credentials are never committed to the repository. dbt on Snowflake uses the active
+session; local runs use `~/.dbt/profiles.yml`.
+
+## 2. Repository layout (planned)
+```
+.
+├── README.md                  # product overview, setup, run instructions, attribution/license
+├── .gitignore                 # excludes private notes and any credentials
+├── docs/
+│   ├── proposal.md
+│   ├── high_level_design.md
+│   ├── technical_manual.md
+│   └── user_manual.md
+├── ingestion/                 # Python loaders, one per source
+├── sql/                       # setup DDL: stages, raw tables, agent tables
+├── dbt/
+│   ├── dbt_project.yml
+│   ├── models/{staging,intermediate,marts}/
+│   ├── seeds/labeled_sample.csv
+│   └── tests/                 # custom (singular) tests
+├── agent/                     # Curator agent stored procedure
+└── python/                    # Streamlit app
+```
+
+## 3. Data model
+
+### 3.1 Raw layer
+| Object | Contents |
+| --- | --- |
+| `raw_arxiv` | arXiv metadata records (id, title, abstract, categories, dates) |
+| `raw_stackexchange` | Posts from the datascience, devops, pm, and ux sites |
+| `raw_github` | Repo metadata (name, topics, stars, license, URL) |
+| `@docs_stage` | Syllabus PDFs and README files |
+| `raw_extracted_docs` | AI-extracted fields per file + `file_path` + `confidence` |
+
+### 3.2 Common resource schema (`int_resources_unified`)
+| Column | Description |
+| --- | --- |
+| `resource_id` | Surrogate key (hash of source + source ID) |
+| `source` | arxiv / stackexchange / github / syllabus |
+| `source_record_id` | ID in the original source |
+| `title`, `url`, `description` | Basic metadata |
+| `cost_type`, `price` | free / paid, amount if paid |
+| `length_type`, `est_hours` | short / long / path, estimated hours |
+| `format` | text / repo / course / program |
+| `level`, `prerequisites` | From extraction where available |
+| `source_file_path` | For lineage back to the source PDF or README |
+| `loaded_at` | Load timestamp (used for "last refreshed") |
+
+### 3.3 Classification (`int_domain_classified`)
+Adds `primary_domain` (one of Data/AI, DevOps, PM, UX), `secondary_domains`,
+`domain_confidence`, and `classification_method` (rule / ai).
+
+### 3.4 Marts and agent tables
+| Object | Purpose |
+| --- | --- |
+| `dim_resource_catalog` | Records that passed the row-level rules; the agent reads from here |
+| `quarantine_resources` | Records that failed a row-level rule + the rule they failed |
+| `catalog_published` | Resources the agent published |
+| `catalog_rejected` | Rejected resources + reason |
+| `review_queue` | Tasks for people: `task_id`, `resource_id`, `reason`, `status` (open / approved / rejected), `reviewer`, `reviewed_at` |
+| `agent_action_log` | `run_id`, `resource_id`, `evidence` (JSON), `decision`, `action`, `outcome`, `created_at` |
+
+## 4. Pipeline
+
+### 4.1 One-time setup
+1. Run `sql/setup.sql` to create the stages, raw tables, and agent tables.
+2. Install dbt dependencies: `dbt deps`.
+3. Load the seed: `dbt seed`.
+
+### 4.2 Run order
+1. **Ingest**: run the loaders in `ingestion/` to upload files and `COPY INTO` the raw tables.
+2. **Extract**: run the extraction SQL to fill `raw_extracted_docs`.
+3. **Transform + test**: `dbt build` (runs models, seeds, and tests in dependency order).
+4. **Agent**: `CALL run_curator_agent();`
+5. **App**: open the Streamlit app.
+
+The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
+
+### 4.3 Million-row proof
+```sql
+-- Grain: one row per source resource record (deduplicated, before joins)
+SELECT COUNT(*) AS resource_records
+FROM (
+    SELECT resource_id FROM stg_arxiv
+    UNION ALL SELECT resource_id FROM stg_stackexchange
+    UNION ALL SELECT resource_id FROM stg_github
+);
+```
+Record the query and its result in the README.
+
+## 5. Data quality
+Quality is checked at two levels so that one bad record doesn't stop the pipeline.
+
+### 5.1 Row-level rules (inside the dbt models)
+Each record is checked as the models are built. Failing records are written to
+`quarantine_resources` with the rule they failed and left out of
+`dim_resource_catalog`. `dbt build` still succeeds.
+
+| Rule | Implementation |
+| --- | --- |
+| A free resource has no price | Model logic: `cost_type = 'free' AND price > 0` → quarantine |
+| A short resource stays under the hours limit | Model logic: `length_type = 'short' AND est_hours > limit` → quarantine |
+| Extraction confidence at or above the quarantine cutoff | Model logic: confidence below the cutoff → quarantine |
+
+### 5.2 dbt tests (on the clean output)
+These check the catalog as a whole. A failure makes `dbt build` fail, and the agent
+doesn't run.
+
+| Test | Implementation |
+| --- | --- |
+| `resource_id`, `url` unique and not null | Generic dbt tests |
+| `primary_domain`, `cost_type`, `length_type`, `format` in accepted values | `accepted_values` |
+| No overlap between quarantine and catalog | Singular test: join returns 0 rows |
+| Classification accuracy ≥ 85% | Singular test joining `int_domain_classified` to `labeled_sample` |
+
+### 5.3 Confidence thresholds
+- Below the **quarantine cutoff**: quarantined.
+- Between the cutoff and the **trust level**: reaches the agent, which routes it to
+  review.
+- At or above the trust level: handled normally.
+
+Values are not final; see the instructor's suggested defaults in
+`proposal_feedback.md` (cutoff 0.55, trust 0.80).
+
+**Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
+`dbt build`, and show that the build still succeeds, the record is in
+`quarantine_resources` with the failing rule, and no agent action exists for it.
+
+## 6. Curator agent
+- **Input:** new or changed rows in `dim_resource_catalog`.
+- **Evidence collected:** extracted fields and confidence, domain confidence and
+  method, source, quality status.
+- **Runs only** after `dbt build` succeeds (catalog-level tests passed).
+- **Decision rules**, in order (see the decision flow in `high_level_design.md` 3.6):
+  1. Domain confidence low, or the top two domains are tied → `CATEGORY_AMBIGUOUS`
+  2. Extraction confidence borderline → `ROUTE_TO_REVIEW`
+  3. Otherwise an LLM (Cortex `AI_COMPLETE`, structured output) decides:
+     relevant and consistent → `PUBLISH`; off-topic or not a learning resource →
+     `REJECT` with a reason
+  4. LLM output that can't be parsed → `ROUTE_TO_REVIEW` (never publish)
+- **Actions:** insert into the matching table (see 3.4).
+- **Logging:** one `agent_action_log` row per decision, including the evidence JSON.
+- **Safety:** the agent only writes to tables inside Snowflake; it takes no external
+  actions.
+
+## 7. Streamlit app
+- Runs as Streamlit in Snowflake with the owner's rights; queries only the catalog,
+  review, log, and quality tables.
+- Reviewer actions update `review_queue` and record the viewer's username.
+- **Sharing with test users:** `GRANT USAGE ON STREAMLIT <db>.<schema>.<app> TO ROLE <role>;`,
+  then share the app-viewer URL (from `DESCRIBE STREAMLIT`). Requires permission to
+  grant in the bootcamp account; test users must have users in the same account.
+
+## 8. Operations and troubleshooting
+| Symptom | Check |
+| --- | --- |
+| `dbt build` fails a test | A catalog-level test failed; check the dbt test output (record-level failures don't fail the build; they appear in `quarantine_resources`) |
+| Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
+| App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |
+| Test user can't open the app | Check the `USAGE` grant and that they use the app-viewer URL |
