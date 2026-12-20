@@ -98,7 +98,7 @@ The architecture and component details are in
 ## 7. Technology
 | Area | Choice |
 | --- | --- |
-| Data platform | Snowflake (`BOOTCAMP.STUDENT_MANA`) |
+| Data platform | Snowflake (`BOOTCAMP.LEARNINGPATH`) |
 | Transformation and tests | dbt |
 | AI | Snowflake Cortex AI functions |
 | Agent | Python (planned: stored procedure in Snowflake; final choice still open) |

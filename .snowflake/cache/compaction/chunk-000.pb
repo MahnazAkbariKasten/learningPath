@@ -6,8 +6,236 @@ st.title("learningPath Catalog")
 domain = st.selectbox("Domain", ["Data/AI", "DevOps", "PM", "UX"])
 st.write(f"Showing resources for {domain}")*
 ���� 673ebfc1d3c473ede80e92cc64674de0
-��
-$developer_resources/project_notes.md��# learningPath — Project Notes (personal reference)
+�
+docs/setup_external_access.md�# learningPath — Setup: External Access for Source Downloads
+
+Snowflake code can't reach the internet by default. This one-time setup allows
+learningPath's procedures to download source data (arXiv, Stack Exchange, GitHub)
+directly into Snowflake.
+
+**Script:** `sql/setup_external_access.sql`
+**Run after:** `sql/setup_schema.sql` (creates the project schema `BOOTCAMP.LEARNINGPATH`)
+**Run as:** `ALL_USERS_ROLE` (needs `CREATE INTEGRATION` on the account and ownership
+of the schema)
+
+## 1. What gets created
+
+| Object | Type | Purpose |
+| --- | --- | --- |
+| `BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE` | Network rule (egress) | The list of hosts code may call; everything else is blocked |
+| `LEARNINGPATH_EXTERNAL_ACCESS` | External access integration (account level) | Switches the network rule on for procedures that name it |
+
+## 2. Allowed hosts
+
+| Host | Used for |
+| --- | --- |
+| `export.arxiv.org` | arXiv search API (counts per category) |
+| `oaipmh.arxiv.org` | arXiv OAI-PMH metadata feed (full load) |
+| `api.stackexchange.com` | Question and answer counts per site |
+| `archive.org`, `*.us.archive.org`, `*.eu.archive.org`, `*.ca.archive.org` | Stack Exchange data dumps; archive.org redirects downloads to regional servers. A wildcard matches only one subdomain level, so each region is listed |
+| `api.github.com` | Repository counts and metadata by topic |
+
+To allow a new source, add its host to `VALUE_LIST` in the script and re-run it.
+
+## 3. Using it in a procedure
+A procedure gets access by naming the integration:
+
+```sql
+CREATE PROCEDURE ...
+  EXTERNAL_ACCESS_INTEGRATIONS = (LEARNINGPATH_EXTERNAL_ACCESS)
+```
+
+## 4. Verify
+Run the row-count POC, `ingestion/poc_source_sizes.sql`. Every row should have
+`status = 'ok'`. An error naming a host means that host is missing from the
+network rule.
+
+## 5. Remove
+```sql
+DROP EXTERNAL ACCESS INTEGRATION LEARNINGPATH_EXTERNAL_ACCESS;
+DROP NETWORK RULE BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE;
+```
+,
+�Ҡ�""cba597e83e0c50487d4ac170faa8c425"
+�7
+docs/setup_github_workspace.md�7# learningPath — Setup Guide
+
+How this project's development environment was set up: a Snowflake workspace
+connected to this GitHub repository, so code can be written in Snowflake and
+committed and pushed to GitHub.
+
+> Status: covers environment and repository setup only. Pipeline setup (stages,
+> tables, dbt, agent, app) will be added as those components are built; see
+> [technical_manual.md](technical_manual.md).
+
+## 1. Prerequisites
+
+| Item | Value used in this project |
+| --- | --- |
+| Snowflake user and role | A user with a role that has `CREATE INTEGRATION` on the account (here: `ALL_USERS_ROLE`) |
+| Warehouse | `COMPUTE_WH` |
+| Database / schema | `BOOTCAMP.LEARNINGPATH` (project schema, see `sql/setup_schema.sql`) |
+| GitHub account | `MahnazAkbariKasten` |
+| Repository | `https://github.com/MahnazAkbariKasten/learningPath` |
+
+All steps are done in a web browser (Snowsight and github.com). No local tools are
+required.
+
+## 2. Create the GitHub repository
+
+1. On github.com, create a new repository named `learningPath` under your account.
+2. Make sure it has **at least one commit**, e.g. by selecting "Add a README" when
+   creating it or adding a file afterwards.
+   *Why:* Snowflake Git workspaces don't support empty repositories; they need at
+   least one branch.
+
+## 3. Create a Snowflake API integration for GitHub
+
+An API integration is a Snowflake object that tells Snowflake which external Git
+URLs it may connect to and how to authenticate. Run in Snowsight (SQL):
+
+```sql
+CREATE API INTEGRATION IF NOT EXISTS MANA_GITHUB_INTEGRATION
+  API_PROVIDER = git_https_api
+  API_ALLOWED_PREFIXES = ('https://github.com/MahnazAkbariKasten')
+  API_USER_AUTHENTICATION = (TYPE = SNOWFLAKE_GITHUB_APP)
+  ENABLED = TRUE
+  COMMENT = 'Git access for learningPath (MahnazAkbariKasten)';
+```
+
+- `API_ALLOWED_PREFIXES` limits the integration to repositories under this GitHub
+  account.
+- `SNOWFLAKE_GITHUB_APP` means each user signs in with their own GitHub account
+  through the Snowflake GitHub App (OAuth). No token is stored in Snowflake.
+
+Verify:
+
+```sql
+DESCRIBE API INTEGRATION MANA_GITHUB_INTEGRATION;
+```
+
+Expected: `ENABLED = true`, `API_PROVIDER = GIT_HTTPS_API`,
+`API_ALLOWED_PREFIXES = https://github.com/MahnazAkbariKasten`,
+`API_USER_AUTHENTICATION = {TYPE=SNOWFLAKE_GITHUB_APP}`.
+
+## 4. Install the Snowflake GitHub App on the repository
+
+**This step is required for pushing.** Signing in through OAuth only *authorizes*
+the app (it can confirm who you are). It must also be *installed* on the repository
+before it can write to it.
+
+1. On GitHub: profile picture » **Settings** » **Applications**.
+2. Under **Authorized GitHub Apps**, click **snowflakedb** to open the app page.
+   (It appears there after the first OAuth sign-in from Snowsight; if it isn't
+   there yet, do step 5 first and come back.)
+3. Click **Install** (or **Configure**) and choose your account.
+4. **Repository access:** *Only select repositories* → `learningPath`.
+5. Confirm. The app needs **Contents: Read and write**.
+
+Verify: **Settings » Applications » Installed GitHub Apps** lists **snowflakedb**
+with access to `learningPath`.
+
+## 5. Create the Git-connected workspace
+
+Existing Snowflake workspaces can't be connected to Git, so a new one is created
+from the repository. This is done only in the Snowsight UI.
+
+1. Snowsight » **Projects** » **Workspaces**.
+2. Workspace menu » **From Git repository**.
+3. Fill in:
+   - **Repository URL:** `https://github.com/MahnazAkbariKasten/learningPath.git`
+   - **Workspace name:** `learningPath`
+   - **API integration:** `MANA_GITHUB_INTEGRATION`
+   - **Authentication:** OAuth2
+4. Sign in to GitHub when prompted and approve.
+5. Create the workspace.
+
+The role selected in your Snowsight user menu decides which integrations you can
+pick in this dialog. The workspace itself belongs to your user, not to the role.
+
+## 6. Add `.gitignore`
+
+At the repository root, create `.gitignore` so private and generated files are never
+committed:
+
+```
+# Private notes and reviews (not for the public repo)
+developer_resources/project_notes.md
+developer_resources/proposal_feedback.md
+
+# Secrets and local environment
+.env
+*.pem
+*.p8
+
+# Python and dbt artifacts
+__pycache__/
+.venv/
+target/
+dbt_packages/
+logs/
+```
+
+- `.gitignore` itself **is** committed (it shows as **A**, added), so the rules apply
+  to every copy of the repository.
+- Rules are path patterns. If a file is moved, update its rule, or the file will be
+  picked up again.
+
+## 7. Add project files, commit, and push
+
+1. Add the project files to the workspace (`docs/`, `python/`).
+2. Open the workspace's Git panel and review the changes:
+   - Files to publish are marked **A** (added), **M** (modified), or **D**
+     (deleted).
+   - Files covered by `.gitignore` must **not** appear. If they do, fix the rule
+     before committing.
+3. Write a commit message and select **Commit & push**.
+
+## 8. Verify
+
+On `https://github.com/MahnazAkbariKasten/learningPath`, check:
+
+- **Present:** `.gitignore`, `docs/`, `python/`
+- **Absent:** everything listed in `.gitignore`
+
+If a private file was pushed by mistake, deleting it in a new commit is not enough:
+it stays in the Git history. Remove it from the history and rotate anything
+sensitive it contained.
+
+## 9. Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Workspace creation fails on an empty repo | The repository has no branch | Add a README or any file on GitHub, then retry |
+| Push fails with an access error | The snowflakedb app is authorized but **not installed** on the repo | Step 4 |
+| No GitHub sign-in option in the workspace | Workspace was created without OAuth | Create the workspace again (step 5) choosing OAuth2 |
+| An ignored file still shows as **A** | The `.gitignore` path doesn't match the file's actual path (e.g. the file was moved) | Correct the rule; check for typos, leading `#`, or extra spaces |
+| Integration missing from the workspace dialog | The current role lacks `USAGE` on it | Switch role in the Snowsight user menu |
+
+### Alternative: personal access token
+If OAuth can't be used, a fine-grained GitHub token can be used instead:
+
+1. GitHub » Settings » Developer settings » Fine-grained tokens: access to
+   `learningPath` only, **Contents: Read and write**, with an expiry date.
+2. Store it in a Snowflake secret yourself, in a Snowsight SQL file. Never paste a
+   token into chat or commit it.
+3. Create an API integration that allows that secret, and select *Personal access
+   token* when creating the workspace.
+
+A secret owned by a shared role can be used by everyone with that role, so keep the
+token's scope narrow and its expiry short.
+
+## 10. Security notes
+
+- No credentials are stored in this repository.
+- The API integration only allows URLs under `https://github.com/MahnazAkbariKasten`.
+- The integration is owned by a shared role, so others with that role could change
+  it; they can't push to this repository, because pushing requires their own GitHub
+  login and the app is installed only on this repo.
+*
+�Ƞ� cc710941327e95e19cf074fd885ad855
+��
+$developer_resources/project_notes.mdր# learningPath — Project Notes (personal reference)
 
 > **PRIVATE — do not commit to the public GitHub repo.** This file contains the
 > future-feature ideas (community features) that are kept out of the public docs to
@@ -296,7 +524,7 @@ as a scheduled task.
 - My setup (`BOOTCAMP.STUDENT_MANA`, `ALL_USERS_ROLE`) suggests classmates are in the
   same account.
 - Steps: deploy the app → Share button (Projects » Streamlit) or
-  `GRANT USAGE ON STREAMLIT BOOTCAMP.STUDENT_MANA.<app> TO ROLE ALL_USERS_ROLE;` →
+  `GRANT USAGE ON STREAMLIT BOOTCAMP.LEARNINGPATH.<app> TO ROLE ALL_USERS_ROLE;` →
   send the app-viewer URL (from `DESCRIBE STREAMLIT`).
 - Watch-outs:
   - May need ownership of the app or admin permission to grant (not verified).
@@ -317,7 +545,8 @@ as a scheduled task.
 | `docs/high_level_design.md` | Context, architecture diagram, components, flow, design decisions, risks | Yes |
 | `docs/technical_manual.md` | Environment, repo layout, data model, pipeline run order, tests, agent, sharing, troubleshooting | Yes |
 | `docs/user_manual.md` | Who it's for, access, how to use each page, FAQ | Yes |
-| `docs/setup.md` | Setup steps for the project (Snowflake, Git, workspace) | Yes |
+| `docs/setup_github_workspace.md` | Setup: GitHub repo, Snowflake Git integration, Git-connected workspace | Yes |
+| `docs/setup_external_access.md` | Setup: outbound internet access so Snowflake can download source data | Yes |
 | `developer_resources/proposal_feedback.md` | Instructor feedback on the proposal (reformatted) | **No (gitignored)** |
 | `developer_resources/project_notes.md` | This file — full history and future ideas | **No (private)** |
 
@@ -501,6 +730,9 @@ Written into `technical_manual.md` 3.5 and 5.3, and `user_manual.md` 4.1.
   `COMPUTE_WH`). Course Git integrations (`DATAEXPERT_COURSE_GIT`,
   `GITHUB_TOKEN_INTEGRATION_ZACH`) belong to the course and aren't used for this
   repo. Keep code on GitHub in case the bootcamp account is closed.
+- **Dedicated schema `BOOTCAMP.LEARNINGPATH`** (2026-12-20) for all project objects,
+  instead of `STUDENT_MANA` (which holds lab objects). `ALL_USERS_ROLE` has
+  `CREATE SCHEMA` on `BOOTCAMP`. Script: `sql/setup_schema.sql`.
 - **First push failed** from the new workspace: the snowflakedb GitHub App was
   *authorized* on my GitHub account but not *installed*. Installing it on the
   `learningPath` repo fixed the push. (Authorizing only lets the app act as me;
@@ -546,10 +778,49 @@ Written into `technical_manual.md` 3.5 and 5.3, and `user_manual.md` 4.1.
 7. Then build: dbt project → staging + 1M proof → extraction → classification +
    labeled sample + tests → agent → Streamlit → evidence and README.
 
-### Time plan
-About 2 weeks of build time to January 4, 2027. Screenshots due to the instructor
-by December 29. If behind by the end of week 1, cut to two domains (Data/AI +
-DevOps) — still meets every requirement.
+### Daily schedule (hard deadline: January 4, 2027)
+Only required items. Build Data/AI + DevOps first; PM + UX only if on track.
+Every day counts as a work day (adjust if holidays are off).
+
+| Date | Goal | Done when |
+| --- | --- | --- |
+| Sun Dec 20 | Row-count POC: can Snowflake download from the internet? Source sizes and dedup keys. Decide the agent runtime | Download route chosen (Snowflake or laptop → stage); runtime chosen |
+| Mon Dec 21 | dbt project set up; arXiv + Stack Exchange in raw tables; staging models with dedup | `stg_arxiv`, `stg_stackexchange` built |
+| Tue Dec 22 | **Prove ≥ 1M rows**; GitHub READMEs + syllabus PDFs on the stage | Count query ≥ 1,000,000 at the stated grain |
+| Wed Dec 23 | Cortex extraction on sampled files; `int_resources_unified` | Extracted fields with `source_file_path` |
+| Thu Dec 24 | Domain classification (rules → AI); row-level quarantine rules; catalog tests | `dbt build` green; bad-record demo works |
+| Fri Dec 25 | Labeled sample (minimal) + accuracy test | Accuracy test runs and passes ≥ 85% |
+| Sat Dec 26 | Curator agent + review queue + action log | All four decision types appear in the log |
+| Sun Dec 27 | `run_pipeline` end to end; Streamlit Catalog + Review Queue pages | One command runs ingest → agent |
+| Mon Dec 28 | Streamlit Agent Log + Quality & Lineage (field → source PDF); share with test users | App opens for a test user |
+| **Tue Dec 29** | **Screenshots to the instructor**; test user completes a review | Screenshots sent |
+| Wed Dec 30 | PM + UX domains if on track; otherwise buffer | — |
+| Thu Dec 31 | README: setup, `run_pipeline`, `.env` template, source links + attribution, architecture diagram, 1M query + result | README complete |
+| Fri Jan 1 | Evidence: dbt test results, quarantine demo, classification metrics, sample agent actions | Evidence in the repo/docs |
+| Sat Jan 2 | Demo recording (field traced to its source file, agent actions); final docs | Recording done |
+| Sun Jan 3 | Fresh full run and checklist check against `capstone_requirements.md`; buffer | Everything verified |
+| **Mon Jan 4** | **Submit** | Submitted |
+
+**Checkpoints (cut scope, never the deadline):**
+- End of Dec 22: no 1M proof → add a bigger Stack Exchange slice or more GitHub topics immediately.
+- End of Dec 24: `dbt build` not green → stay at two domains for good.
+- End of Dec 27: agent not working end to end → simplify it to the two code rules + LLM only, no extras.
+
+### Deferred until we're sure we deliver on time
+Instructor tips and nice-to-haves, to do in any spare time (Dec 30 or later).
+- Unified schema field list in full (instructor 3.1) and the ERD/table list
+- Cost normalization (minor units + raw text) and hours normalization (ranges → one estimate)
+- Licensing section beyond basic source links and attribution
+- Cross-source weak linking (same URL/title)
+- Labeled sample at 150–250 per domain; macro-F1, confusion matrix, per-class ≥ 80% floor
+- Per-field extraction evaluation (MAE/MAPE for hours and cost)
+- Domain tag threshold and low-confidence threshold tuning (use the instructor's 0.60 until then)
+- Per-domain length cutoff overrides (defaults only for now)
+- `resource_version` idempotency + uniqueness test (keep `run_id` now)
+- Freshness test; macro-F1 dbt test
+- Observability KPIs on the Quality & Lineage page
+- Cost guardrails: warehouse sizes per stage, query tags, budget alerts, token logging
+- Saved search preferences (good to have)
 
 ### Open decisions
 - [ ] Agent runtime: in-Snowflake procedure vs external Python (instructor wanted
@@ -562,7 +833,484 @@ DevOps) — still meets every requirement.
 - [ ] Confirm I can grant app access to test users in the bootcamp account.
 - [ ] Verify row counts per source and domain.
 *
-���� bb661e746ec3066c2c8ef707d916dd07
+�Ǡ� 9e501629165f193f9cecc2f40df8ad36
+�A
+docs/proposal.md�A# learningPath — Capstone Proposal
+
+**Program:** Senior AI Analytics Engineering Boot Camp
+**Author:** Mana
+**Deadline:** January 4, 2027 (extended from December 27, 2026)
+**Route:** High variety
+
+## 1. Problem
+Someone who wants to learn a skill has to search many outlets: papers, GitHub repos,
+videos, courses, Q&A sites. They check each result against their own criteria (cost,
+length, level, format) by hand and hope it fits. The work is slow and inconsistent, and
+results from different outlets are hard to compare.
+
+## 2. Proposed solution
+**learningPath** is a searchable catalog of learning resources collected from many
+outlets and kept in one place. Every resource is:
+
+- **Categorized**: free/paid · short/long/path · text/repo/course/program
+- **Assigned a domain**: Data/AI Engineering, DevOps, Product Management, UX Design
+- **Quality-checked** by automated data tests
+- **Curated** by an AI agent that publishes it, rejects it, or sends it to a person
+  for review
+
+The goal is one systematic, searchable place where learners can find and compare
+resources by the criteria that matter to them.
+
+## 3. Objectives
+1. Combine at least four outlets into one common resource model.
+2. Process at least 1,000,000 real source records through dbt.
+3. Extract structured details from unstructured files (PDFs, READMEs) with AI.
+4. Assign each resource to the right domain, and measure how accurate that is.
+5. Block bad records from reaching the agent.
+6. Have an agent take logged, reviewable actions.
+7. Show it all in a Streamlit app that test users can try.
+
+## 4. Scope
+
+### In scope (capstone)
+- Sources: arXiv metadata, Stack Exchange dumps (datascience, devops, pm, ux),
+  GitHub repos and READMEs, sampled course syllabus PDFs
+- Four domains: Data/AI Engineering, DevOps, Product Management, UX Design
+- AI extraction of topic, level, prerequisites, hours, cost, and format, with a
+  confidence score
+- Domain classification: rules first, AI fallback, checked against a labeled sample
+- Two-level quality gate: row-level rules quarantine failing records; dbt tests on
+  the clean catalog must pass before the agent runs
+- Curator agent with four actions and a full action log
+- Streamlit app: Catalog, Review Queue, Agent Log, Quality & Lineage
+
+> **Note:** The data sources and domain areas listed above are subject to change as
+> I explore more options. Any replacement will still meet the bootcamp requirements
+> (at least 1,000,000 source records and at least one unstructured format).
+
+### Good to have (if time allows)
+**Saved search preferences.** A user can save their catalog search criteria and
+reuse them instead of setting filters every time.
+- Saved criteria: domains, cost (free/paid), length (short/long/path), format,
+  level, maximum hours, keywords
+- One or more named presets per user (e.g., "Free DevOps repos, beginner")
+- Loading a preset applies its filters to the Catalog page; a default preset can
+  load automatically
+- Storage: a `user_search_preferences` table keyed by the Snowflake username
+  (`preference_id`, `user_name`, `preset_name`, `criteria` JSON, `is_default`,
+  `updated_at`)
+- dbt/data tests: unique preset name per user; criteria values from the accepted
+  lists
+- Built only after every required item is done; it doesn't change the pipeline or
+  the agent
+
+### Out of scope (future iterations)
+- Video transcripts
+- More domains and sources
+
+## 5. How the bootcamp requirements are met
+| Requirement | How learningPath meets it |
+| --- | --- |
+| Snowflake + dbt | Raw data in Snowflake; dbt staging → intermediate → marts |
+| ≥ 1M rows | arXiv, Stack Exchange, and GitHub records counted in staging; grain: one row per source resource record, deduplicated, before joins |
+| Data quality | Key tests, accepted values, "free means no price", "short means limited hours", extraction confidence threshold, classification accuracy ≥ 85% |
+| Bad-record demo | A syllabus marked "free" with a $499 price fails a row-level rule, is quarantined, and never reaches the agent, while the rest of the pipeline runs |
+| Agentic action | Curator writes `PUBLISH`, `REJECT`, `ROUTE_TO_REVIEW`, or `CATEGORY_AMBIGUOUS` to Snowflake tables; logs evidence, decision, action, and outcome |
+| Frontend | Streamlit in Snowflake app with results, last refresh time, and the agent's action history |
+| Variety | Fields extracted from PDFs and READMEs feed the catalog and the agent; each field can be traced to its source file |
+
+## 6. Solution overview
+1. **Ingest:** Python loaders put the sources into Snowflake raw tables and a file stage.
+2. **Extract:** Cortex AI functions turn PDFs and READMEs into structured fields.
+3. **Transform:** dbt combines the sources into one schema, assigns domains, and
+   builds the catalog.
+4. **Test:** records that fail a row-level rule are quarantined; dbt tests on the
+   clean catalog must pass before the agent runs.
+5. **Act:** the Curator agent decides, writes its action, and logs it.
+6. **Review:** people browse the catalog and resolve review tasks in Streamlit.
+
+The architecture and component details are in
+[high_level_design.md](high_level_design.md).
+
+## 7. Technology
+| Area | Choice |
+| --- | --- |
+| Data platform | Snowflake (`BOOTCAMP.LEARNINGPATH`) |
+| Transformation and tests | dbt |
+| AI | Snowflake Cortex AI functions |
+| Agent | Python (planned: stored procedure in Snowflake; final choice still open) |
+| Frontend | Streamlit in Snowflake |
+
+## 8. Milestones
+1. Confirm source sizes per domain; set up Snowflake objects and the dbt project.
+2. Land arXiv and Stack Exchange data; build staging models; prove the 1M-row count.
+3. Land GitHub READMEs and syllabus PDFs; run AI extraction.
+4. Build the unified and classified models; add the labeled sample and all tests;
+   run the quarantine demo.
+5. Build the Curator agent, review queue, and action log.
+6. Build the Streamlit app; share it with test users.
+7. Finish the README, architecture diagram, test evidence, and demo recording.
+8. *If time allows:* saved search preferences.
+
+Data/AI and DevOps are built end to end first; PM and UX are added after.
+
+## 9. Risks and mitigations
+| Risk | Mitigation |
+| --- | --- |
+| Too little PM and UX data | Stack Exchange pm and ux sites, plus sampled syllabi |
+| Wrong domain assignments | Rules first, AI fallback, and an accuracy test with a threshold |
+| AI cost | Run extraction only on sampled files |
+| New to dbt and Snowflake | Small first slice (two domains), then expand |
+| Not enough time | Two domains still meet every requirement |
+
+## 10. Success criteria
+- [ ] Count query shows ≥ 1,000,000 source records at the stated grain
+- [ ] `dbt build` passes; the bad-record demo shows quarantine working
+- [ ] Classification accuracy ≥ 85% against the labeled sample
+- [ ] Agent action log shows all four decision types, with evidence
+- [ ] An extracted field can be traced to its source PDF in the app
+- [ ] At least one test user has used the app and completed a review
+
+## 11. Deliverables
+Submitted by January 4, 2027.
+
+### Code (GitHub repository)
+- Pipeline, dbt, agent, and Streamlit app code
+- README with:
+  - Setup and run instructions, including `run_pipeline`
+  - Environment variables and a sample `.env` template (no real credentials)
+  - Data source links and an **Attribution/License** section
+  - Architecture diagram
+- A minimal `labeled_sample.csv` committed as a dbt seed
+
+### Documentation
+- This proposal
+- High-level design
+- Technical manual, including:
+  - Table/ERD list: schemas, key fields, and accepted-value lists
+  - dbt test names, and a description of the custom classification test with its
+    expected assertions
+- User manual
+
+### Evidence
+- Row-count queries and results per source and domain, plus the total, at the stated
+  grain
+- dbt test results from a passing run
+- Bad-record demo: the failing rule, the quarantine row, and no agent action for it
+- Classification metrics from the labeled sample
+- Sample agent actions with evidence and outcome, visible in the app and the
+  action log
+
+### Demo
+- Screenshots or a short recording of the Streamlit app by December 29, 2026
+- Final demo recording: an extracted field traced back to its source file, and the
+  agent's actions
+- App access: a link for reviewers or, if it requires login, screenshots included in
+  the submission*
+�Ǡ� 6b3d7fef5d928da734b34834f4ea01a9
+�X
+docs/technical_manual.md�W# learningPath — Technical Manual
+
+> Status: planned design. Object names, thresholds, and commands below are the target
+> implementation and will be updated as components are built. See
+> [high_level_design.md](high_level_design.md) for the architecture and the reasons
+> behind it.
+
+## 1. Environment
+| Item | Value |
+| --- | --- |
+| Snowflake account | Bootcamp account |
+| Code repository | `https://github.com/MahnazAkbariKasten/learningPath` (Git-connected Snowsight workspace `learningPath`, API integration `MANA_GITHUB_INTEGRATION`) |
+| Database / schema | `BOOTCAMP.LEARNINGPATH`, a dedicated project schema (created by `sql/setup_schema.sql`) |
+| Warehouse | `COMPUTE_WH` |
+| Role | `ALL_USERS_ROLE` |
+| Transformation | dbt (Snowflake adapter) |
+| AI | Snowflake Cortex AI functions (extraction, classification fallback, agent reasoning) |
+| Frontend | Streamlit in Snowflake |
+| Language | Python 3 for loaders, agent, and app |
+
+Credentials are never committed to the repository. dbt on Snowflake uses the active
+session; local runs use `~/.dbt/profiles.yml`.
+
+## 2. Repository layout (planned)
+```
+.
+├── README.md                  # product overview, setup, run instructions, attribution/license
+├── .gitignore                 # excludes private notes and any credentials
+├── docs/
+│   ├── proposal.md
+│   ├── high_level_design.md
+│   ├── technical_manual.md
+│   ├── user_manual.md
+│   ├── setup_github_workspace.md  # one-time setup: GitHub repo + Git-connected workspace
+│   └── setup_external_access.md   # one-time setup: outbound access for downloads
+├── ingestion/                 # loaders, one per source; poc_source_sizes.sql (row-count POC)
+├── sql/                       # setup DDL: setup_external_access.sql, stages, raw tables, agent tables
+├── dbt/
+│   ├── dbt_project.yml
+│   ├── models/{staging,intermediate,marts}/
+│   ├── seeds/labeled_sample.csv
+│   └── tests/                 # custom (singular) tests
+├── agent/                     # Curator agent stored procedure
+└── python/                    # Streamlit app
+```
+
+## 3. Data model
+
+### 3.1 Raw layer
+| Object | Contents |
+| --- | --- |
+| `raw_arxiv` | arXiv metadata records (id, title, abstract, categories, dates) |
+| `raw_stackexchange` | Posts from the datascience, devops, pm, and ux sites |
+| `raw_github` | Repo metadata (name, topics, stars, license, URL) |
+| `@docs_stage` | Syllabus PDFs and README files |
+| `raw_extracted_docs` | AI-extracted fields per file + `file_path` + `confidence` |
+
+### 3.2 Common resource schema (`int_resources_unified`)
+| Column | Description |
+| --- | --- |
+| `resource_id` | Surrogate key (hash of source + source ID) |
+| `source` | arxiv / stackexchange / github / syllabus |
+| `source_record_id` | ID in the original source |
+| `title`, `url`, `description` | Basic metadata |
+| `cost_type`, `price` | free / paid, amount if paid |
+| `length_type`, `est_hours` | bite / short / long / extended / path (see 3.5), estimated hours |
+| `format` | text / repo / course / program |
+| `level`, `prerequisites` | beginner / intermediate / advanced / pro (see 3.5); from extraction where available |
+| `source_file_path` | For lineage back to the source PDF or README |
+| `loaded_at` | Load timestamp (used for "last refreshed") |
+
+### 3.3 Classification (`int_domain_classified`)
+Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
+
+| Column | Description |
+| --- | --- |
+| `domains` | All domains the resource is tagged with (see 3.5) |
+| `top_domain` | The highest-scoring domain; used as the default label, for sorting, and for accuracy measurement |
+| `domain_confidence` | Score of `top_domain` |
+| `classification_method` | rule / ai |
+
+For fast lookup by domain, the tags are also stored one row per resource and domain
+in `resource_domains` (`resource_id`, `domain`, `domain_score`, `is_top_domain`),
+clustered by `domain`. Filtering the catalog by a domain then reads only that
+domain's rows and joins to the catalog on `resource_id`.
+
+### 3.4 Marts and agent tables
+| Object | Purpose |
+| --- | --- |
+| `dim_resource_catalog` | Records that passed the row-level rules; the agent reads from here |
+| `quarantine_resources` | Records that failed a row-level rule + the rule they failed |
+| `catalog_published` | Resources the agent published |
+| `catalog_rejected` | Rejected resources + reason |
+| `review_queue` | Tasks for people: `task_id`, `resource_id`, `reason`, `status` (open / approved / rejected), `reviewer`, `reviewed_at` |
+| `agent_action_log` | `run_id`, `resource_id`, `evidence` (JSON), `decision`, `action`, `outcome`, `created_at` |
+
+### 3.5 Definitions
+These values are stored as dbt seeds, so models and `accepted_values` tests read
+them from one place.
+
+**Domains**
+- A resource is tagged with **every** domain it belongs to. A resource in the
+  overlap of two domains (e.g., MLOps: Data/AI and DevOps) gets both tags, and all
+  tags count equally in search and filters.
+- A domain is tagged when its score reaches the **tag threshold**.
+- The highest-scoring domain is also recorded as `top_domain`.
+- A near tie between two domains is not a problem: both are tagged.
+- Only **low confidence** (`top_domain` score below the **low-confidence
+  threshold**) sends a resource to review as `CATEGORY_AMBIGUOUS`.
+- Threshold values: not yet set (the instructor suggested 0.60 for low confidence).
+
+**Length (`length_type`)**, derived from `est_hours`. These are the default cutoffs;
+a domain can override them with its own (seed `length_cutoffs`, keyed by domain, with
+a `default` row).
+
+| Length | Estimated hours |
+| --- | --- |
+| bite | ≤ 1 h |
+| short | > 1 h and ≤ 5 h |
+| long | > 5 h and ≤ 20 h |
+| extended | > 20 h and ≤ 60 h |
+| path | > 60 h |
+
+**Level (`level`)**
+
+| Level | Meaning |
+| --- | --- |
+| beginner | Covers how to start with the domain |
+| intermediate | Covers some practical features of the domain |
+| advanced | Covers advanced features of the domain |
+| pro | Covers what happens under the hood |
+
+## 4. Pipeline
+
+### 4.1 One-time setup
+1. Run `sql/setup.sql` to create the stages, raw tables, and agent tables.
+2. Install dbt dependencies: `dbt deps`.
+3. Load the seed: `dbt seed`.
+
+### 4.2 Run order
+1. **Ingest**: run the loaders in `ingestion/` to upload files and `COPY INTO` the raw tables.
+2. **Extract**: run the extraction SQL to fill `raw_extracted_docs`.
+3. **Transform + test**: `dbt build` (runs models, seeds, and tests in dependency order).
+4. **Agent**: `CALL run_curator_agent();`
+5. **App**: open the Streamlit app.
+
+The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
+
+### 4.3 Million-row proof
+```sql
+-- Grain: one row per source resource record (deduplicated, before joins)
+SELECT COUNT(*) AS resource_records
+FROM (
+    SELECT resource_id FROM stg_arxiv
+    UNION ALL SELECT resource_id FROM stg_stackexchange
+    UNION ALL SELECT resource_id FROM stg_github
+);
+```
+Record the query and its result in the README.
+
+## 5. Data quality
+Quality is checked at two levels so that one bad record doesn't stop the pipeline.
+
+### 5.1 Row-level rules (inside the dbt models)
+Each record is checked as the models are built. Failing records are written to
+`quarantine_resources` with the rule they failed and left out of
+`dim_resource_catalog`. `dbt build` still succeeds.
+
+| Rule | Implementation |
+| --- | --- |
+| A free resource has no price | Model logic: `cost_type = 'free' AND price > 0` → quarantine |
+| A resource's hours match its length type | Model logic: `est_hours` outside the range for its `length_type` (domain cutoffs, else default) → quarantine |
+| Extraction confidence at or above the quarantine cutoff | Model logic: confidence below the cutoff → quarantine |
+
+### 5.2 dbt tests (on the clean output)
+These check the catalog as a whole. A failure makes `dbt build` fail, and the agent
+doesn't run.
+
+| Test | Implementation |
+| --- | --- |
+| `resource_id`, `url` unique and not null | Generic dbt tests |
+| `top_domain`, `resource_domains.domain`, `cost_type`, `length_type`, `format`, `level` in accepted values | `accepted_values` |
+| No overlap between quarantine and catalog | Singular test: join returns 0 rows |
+| One row per resource and domain; exactly one top domain per resource | `unique` on (`resource_id`, `domain`) in `resource_domains`; singular test on `is_top_domain` |
+| Classification accuracy ≥ 85% | Singular test joining `int_domain_classified` to `labeled_sample` |
+
+### 5.3 Confidence thresholds
+Applied to extraction confidence:
+
+| Confidence | Result |
+| --- | --- |
+| < 0.55 (**quarantine cutoff**) | Quarantined |
+| ≥ 0.55 and < 0.80 | Reaches the agent, which routes it to review |
+| ≥ 0.80 (**trust level**) | Handled normally |
+
+**Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
+`dbt build`, and show that the build still succeeds, the record is in
+`quarantine_resources` with the failing rule, and no agent action exists for it.
+
+## 6. Curator agent
+- **Input:** new or changed rows in `dim_resource_catalog`.
+- **Evidence collected:** extracted fields and confidence, domain confidence and
+  method, source, quality status.
+- **Runs only** after `dbt build` succeeds (catalog-level tests passed).
+- **Decision rules**, in order (see the decision flow in `high_level_design.md` 3.6):
+  1. Domain confidence low (top domain score below the low-confidence threshold) →
+     `CATEGORY_AMBIGUOUS`. A near tie is not ambiguous; both domains are tagged.
+  2. Extraction confidence borderline → `ROUTE_TO_REVIEW`
+  3. Otherwise an LLM (Cortex `AI_COMPLETE`, structured output) decides:
+     relevant and consistent → `PUBLISH`; off-topic or not a learning resource →
+     `REJECT` with a reason
+  4. LLM output that can't be parsed → `ROUTE_TO_REVIEW` (never publish)
+- **Actions:** insert into the matching table (see 3.4).
+- **Logging:** one `agent_action_log` row per decision, including the evidence JSON.
+- **Safety:** the agent only writes to tables inside Snowflake; it takes no external
+  actions.
+
+## 7. Streamlit app
+- Runs as Streamlit in Snowflake with the owner's rights; queries only the catalog,
+  review, log, and quality tables.
+- Reviewer actions update `review_queue` and record the viewer's username.
+- **Sharing with test users:** `GRANT USAGE ON STREAMLIT <db>.<schema>.<app> TO ROLE <role>;`,
+  then share the app-viewer URL (from `DESCRIBE STREAMLIT`). Requires permission to
+  grant in the bootcamp account; test users must have users in the same account.
+
+## 8. Operations and troubleshooting
+| Symptom | Check |
+| --- | --- |
+| `dbt build` fails a test | A catalog-level test failed; check the dbt test output (record-level failures don't fail the build; they appear in `quarantine_resources`) |
+| Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
+| App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |
+| Test user can't open the app | Check the `USAGE` grant and that they use the app-viewer URL |
+*
+�Ǡ� ff715c319db5211cadfdb8d87e3f480c
+�2
+docs/capstone_requirements.md�2# Snowflake + dbt boot camp capstone
+
+**Due: December 27, 2026 at 11:59 PM Pacific time**
+
+Choose one of the five projects below (or make your own project). Build a Snowflake and dbt pipeline that processes at least one million rows, checks the data, and hands validated results to an agent that takes an action. Build a frontend so a reviewer can see the results and what the agent did.
+
+## Requirements
+
+| Requirement | What to build and show |
+| --- | --- |
+| Snowflake + dbt | Land your source data in Snowflake. Use dbt to clean it and build the models that feed the app and agent. Include instructions for running the pipeline. |
+| At least 1,000,000 rows | Process at least one million input records through a dbt transformation. Include a Snowflake count query and its result at a stated grain (for example, one row per trip). Aggregated output can be smaller. Don't count copies of the same records or rows added by a join. |
+| Data quality | Add dbt tests for key integrity and a rule specific to your data. Show a passing run, then demonstrate how a bad record is rejected, quarantined, or prevented from triggering the agent. |
+| Agentic action | After the quality checks pass for the data the agent will use, have the agent inspect a result, decide what to do, and execute at least one action: for example, create a sandbox ticket or write a task to a Snowflake review queue. A summary or recommendation alone doesn't count. Log the evidence, decision, action, and outcome. |
+| Frontend | Build a working Streamlit app or deploy a web app on Render. Show pipeline results, when the data last refreshed, and the agent's action history. Include an app link or local run instructions. |
+| High variety **or** high velocity | For **variety**, combine structured records with at least one unstructured format such as PDFs, images, or video. Extract information from those files and use it in a model, the app, or an agent decision. For **velocity**, ingest a live feed or continuously replay timestamped events as they arrive at your pipeline. Declare a latency target and show measured time from event emission to app visibility. A one-time historical load doesn't demonstrate velocity. |
+
+For the velocity route, the million rows can include a historical backfill. Demonstrate the ongoing feed separately. For the variety route, you don't need a million files; structured records can supply the volume. Keep external actions in a sandbox or behind human approval, and don't commit credentials or private data.
+
+## Five project ideas
+
+### 1. NYC taxi demand monitor · High velocity
+
+Use [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). Load enough monthly files to cross one million trips, then replay a separate slice as timestamped events. Use incremental dbt models to track pickups by zone and time window.
+
+Test for duplicate trip keys and drop-offs before pickups. In Streamlit, show a zone map and the most recent windows. When a surge appears, have the agent check whether late arrivals explain it, then either write a dispatch review task with the affected zone and time window or log why it held off.
+
+### 2. Wikimedia edit activity monitor · High velocity
+
+Backfill at least one million edit events from [Wikimedia dumps](https://dumps.wikimedia.org/) for one or more projects. Use [Wikimedia EventStreams](https://wikitech.wikimedia.org/wiki/Event_Platform/EventStreams) for the live demo. Normalize both sources into a common schema and track edit activity by page and project.
+
+Test event key uniqueness and required page and timestamp fields. In the frontend, plot rolling edit counts and let reviewers drill into a burst. Have the agent distinguish a broad increase in activity from a burst concentrated on one page, then open a sandbox review ticket for a concentrated burst. Use the ticket to request review, not label edits as vandalism.
+
+### 3. Invoice reconciliation desk · High variety
+
+Generate at least one million purchase order and invoice line records across a synthetic procurement dataset. Render a sample of invoices as PDFs. Extract invoice numbers, amounts, and page references from those PDFs, then join the extracted values to the structured records in dbt.
+
+Check for duplicate invoice lines, missing purchase orders, and mismatches between line sums and invoice totals. In the frontend, show the exceptions beside the source PDF. Have the agent check the available evidence and open either a discrepancy review task or a document verification task when the extraction is uncertain.
+
+### 4. Retail returns review · High variety
+
+Generate at least one million order-line and return records, and attach product or package photos to a sample of returns. Extract visible attributes such as packaging condition and join them to the return reasons and product records.
+
+Test that every return maps to an order line and that cumulative returned quantities don't exceed purchased quantities. Build a review queue with the photo and order history side by side. Have the agent route cases with conflicting photo and return evidence to a manual review queue. Leave refund decisions to a person.
+
+### 5. Cold-chain temperature monitor · High velocity
+
+Generate at least one million timestamped temperature readings from simulated sensors across several refrigerators. Stream a subset continuously during the demo and use dbt to calculate time outside each unit's configured range.
+
+Test reading uniqueness, sensor IDs, and units. Display temperature history and open incidents by unit. Have the agent compare recent readings with sensor freshness and choose between creating a temperature incident for a sustained excursion and creating a sensor investigation task for a stale feed.
+
+## What to submit
+
+Submit a link to your GitHub repository by the deadline. Include:
+
+- [ ] Pipeline, dbt, agent, and frontend code, with setup and run instructions.
+- [ ] Data source links or generator instructions, an architecture diagram, and the Snowflake query and result that prove the million-row count.
+- [ ] dbt test results and evidence of what happens when a quality check fails.
+- [ ] A sample agent action with its evidence and outcome visible in the app or action log.
+- [ ] A demo showing the app and your chosen data route: trace an extracted field back to its source file, or show new events arriving and report the measured latency.
+*
+���� 4a3920678f04f0bfcb6f4a887a95145c
+�
+	README.md�# learningPath
+A searchable, quality-checked catalog of learning resources for Data/AI Engineering, DevOps, Product Management, and UX Design. Built on Snowflake, dbt, and Cortex AI, with an AI curator agent and a Streamlit app.
+*
+�� 3ec800e431cf66fe6a3aa6b292aa35db
 �l
 docs/high_level_design.md�k# learningPath — High-Level Design
 
@@ -854,239 +1602,6 @@ done; it doesn't change the pipeline or the agent.
 | Not enough time | Two domains still meet every requirement |
 *
 ���� c38027ffef48b2087d788bbb9467868f
-�V
-docs/technical_manual.md�U# learningPath — Technical Manual
-
-> Status: planned design. Object names, thresholds, and commands below are the target
-> implementation and will be updated as components are built. See
-> [high_level_design.md](high_level_design.md) for the architecture and the reasons
-> behind it.
-
-## 1. Environment
-| Item | Value |
-| --- | --- |
-| Snowflake account | Bootcamp account |
-| Code repository | `https://github.com/MahnazAkbariKasten/learningPath` (Git-connected Snowsight workspace `learningPath`, API integration `MANA_GITHUB_INTEGRATION`) |
-| Database / schema | `BOOTCAMP.STUDENT_MANA` (sub-schemas or prefixes for raw, staging, marts) |
-| Warehouse | `COMPUTE_WH` |
-| Role | `ALL_USERS_ROLE` |
-| Transformation | dbt (Snowflake adapter) |
-| AI | Snowflake Cortex AI functions (extraction, classification fallback, agent reasoning) |
-| Frontend | Streamlit in Snowflake |
-| Language | Python 3 for loaders, agent, and app |
-
-Credentials are never committed to the repository. dbt on Snowflake uses the active
-session; local runs use `~/.dbt/profiles.yml`.
-
-## 2. Repository layout (planned)
-```
-.
-├── README.md                  # product overview, setup, run instructions, attribution/license
-├── .gitignore                 # excludes private notes and any credentials
-├── docs/
-│   ├── proposal.md
-│   ├── high_level_design.md
-│   ├── technical_manual.md
-│   └── user_manual.md
-├── ingestion/                 # Python loaders, one per source
-├── sql/                       # setup DDL: stages, raw tables, agent tables
-├── dbt/
-│   ├── dbt_project.yml
-│   ├── models/{staging,intermediate,marts}/
-│   ├── seeds/labeled_sample.csv
-│   └── tests/                 # custom (singular) tests
-├── agent/                     # Curator agent stored procedure
-└── python/                    # Streamlit app
-```
-
-## 3. Data model
-
-### 3.1 Raw layer
-| Object | Contents |
-| --- | --- |
-| `raw_arxiv` | arXiv metadata records (id, title, abstract, categories, dates) |
-| `raw_stackexchange` | Posts from the datascience, devops, pm, and ux sites |
-| `raw_github` | Repo metadata (name, topics, stars, license, URL) |
-| `@docs_stage` | Syllabus PDFs and README files |
-| `raw_extracted_docs` | AI-extracted fields per file + `file_path` + `confidence` |
-
-### 3.2 Common resource schema (`int_resources_unified`)
-| Column | Description |
-| --- | --- |
-| `resource_id` | Surrogate key (hash of source + source ID) |
-| `source` | arxiv / stackexchange / github / syllabus |
-| `source_record_id` | ID in the original source |
-| `title`, `url`, `description` | Basic metadata |
-| `cost_type`, `price` | free / paid, amount if paid |
-| `length_type`, `est_hours` | bite / short / long / extended / path (see 3.5), estimated hours |
-| `format` | text / repo / course / program |
-| `level`, `prerequisites` | beginner / intermediate / advanced / pro (see 3.5); from extraction where available |
-| `source_file_path` | For lineage back to the source PDF or README |
-| `loaded_at` | Load timestamp (used for "last refreshed") |
-
-### 3.3 Classification (`int_domain_classified`)
-Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
-
-| Column | Description |
-| --- | --- |
-| `domains` | All domains the resource is tagged with (see 3.5) |
-| `top_domain` | The highest-scoring domain; used as the default label, for sorting, and for accuracy measurement |
-| `domain_confidence` | Score of `top_domain` |
-| `classification_method` | rule / ai |
-
-For fast lookup by domain, the tags are also stored one row per resource and domain
-in `resource_domains` (`resource_id`, `domain`, `domain_score`, `is_top_domain`),
-clustered by `domain`. Filtering the catalog by a domain then reads only that
-domain's rows and joins to the catalog on `resource_id`.
-
-### 3.4 Marts and agent tables
-| Object | Purpose |
-| --- | --- |
-| `dim_resource_catalog` | Records that passed the row-level rules; the agent reads from here |
-| `quarantine_resources` | Records that failed a row-level rule + the rule they failed |
-| `catalog_published` | Resources the agent published |
-| `catalog_rejected` | Rejected resources + reason |
-| `review_queue` | Tasks for people: `task_id`, `resource_id`, `reason`, `status` (open / approved / rejected), `reviewer`, `reviewed_at` |
-| `agent_action_log` | `run_id`, `resource_id`, `evidence` (JSON), `decision`, `action`, `outcome`, `created_at` |
-
-### 3.5 Definitions
-These values are stored as dbt seeds, so models and `accepted_values` tests read
-them from one place.
-
-**Domains**
-- A resource is tagged with **every** domain it belongs to. A resource in the
-  overlap of two domains (e.g., MLOps: Data/AI and DevOps) gets both tags, and all
-  tags count equally in search and filters.
-- A domain is tagged when its score reaches the **tag threshold**.
-- The highest-scoring domain is also recorded as `top_domain`.
-- A near tie between two domains is not a problem: both are tagged.
-- Only **low confidence** (`top_domain` score below the **low-confidence
-  threshold**) sends a resource to review as `CATEGORY_AMBIGUOUS`.
-- Threshold values: not yet set (the instructor suggested 0.60 for low confidence).
-
-**Length (`length_type`)**, derived from `est_hours`. These are the default cutoffs;
-a domain can override them with its own (seed `length_cutoffs`, keyed by domain, with
-a `default` row).
-
-| Length | Estimated hours |
-| --- | --- |
-| bite | ≤ 1 h |
-| short | > 1 h and ≤ 5 h |
-| long | > 5 h and ≤ 20 h |
-| extended | > 20 h and ≤ 60 h |
-| path | > 60 h |
-
-**Level (`level`)**
-
-| Level | Meaning |
-| --- | --- |
-| beginner | Covers how to start with the domain |
-| intermediate | Covers some practical features of the domain |
-| advanced | Covers advanced features of the domain |
-| pro | Covers what happens under the hood |
-
-## 4. Pipeline
-
-### 4.1 One-time setup
-1. Run `sql/setup.sql` to create the stages, raw tables, and agent tables.
-2. Install dbt dependencies: `dbt deps`.
-3. Load the seed: `dbt seed`.
-
-### 4.2 Run order
-1. **Ingest**: run the loaders in `ingestion/` to upload files and `COPY INTO` the raw tables.
-2. **Extract**: run the extraction SQL to fill `raw_extracted_docs`.
-3. **Transform + test**: `dbt build` (runs models, seeds, and tests in dependency order).
-4. **Agent**: `CALL run_curator_agent();`
-5. **App**: open the Streamlit app.
-
-The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
-
-### 4.3 Million-row proof
-```sql
--- Grain: one row per source resource record (deduplicated, before joins)
-SELECT COUNT(*) AS resource_records
-FROM (
-    SELECT resource_id FROM stg_arxiv
-    UNION ALL SELECT resource_id FROM stg_stackexchange
-    UNION ALL SELECT resource_id FROM stg_github
-);
-```
-Record the query and its result in the README.
-
-## 5. Data quality
-Quality is checked at two levels so that one bad record doesn't stop the pipeline.
-
-### 5.1 Row-level rules (inside the dbt models)
-Each record is checked as the models are built. Failing records are written to
-`quarantine_resources` with the rule they failed and left out of
-`dim_resource_catalog`. `dbt build` still succeeds.
-
-| Rule | Implementation |
-| --- | --- |
-| A free resource has no price | Model logic: `cost_type = 'free' AND price > 0` → quarantine |
-| A resource's hours match its length type | Model logic: `est_hours` outside the range for its `length_type` (domain cutoffs, else default) → quarantine |
-| Extraction confidence at or above the quarantine cutoff | Model logic: confidence below the cutoff → quarantine |
-
-### 5.2 dbt tests (on the clean output)
-These check the catalog as a whole. A failure makes `dbt build` fail, and the agent
-doesn't run.
-
-| Test | Implementation |
-| --- | --- |
-| `resource_id`, `url` unique and not null | Generic dbt tests |
-| `top_domain`, `resource_domains.domain`, `cost_type`, `length_type`, `format`, `level` in accepted values | `accepted_values` |
-| No overlap between quarantine and catalog | Singular test: join returns 0 rows |
-| One row per resource and domain; exactly one top domain per resource | `unique` on (`resource_id`, `domain`) in `resource_domains`; singular test on `is_top_domain` |
-| Classification accuracy ≥ 85% | Singular test joining `int_domain_classified` to `labeled_sample` |
-
-### 5.3 Confidence thresholds
-Applied to extraction confidence:
-
-| Confidence | Result |
-| --- | --- |
-| < 0.55 (**quarantine cutoff**) | Quarantined |
-| ≥ 0.55 and < 0.80 | Reaches the agent, which routes it to review |
-| ≥ 0.80 (**trust level**) | Handled normally |
-
-**Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
-`dbt build`, and show that the build still succeeds, the record is in
-`quarantine_resources` with the failing rule, and no agent action exists for it.
-
-## 6. Curator agent
-- **Input:** new or changed rows in `dim_resource_catalog`.
-- **Evidence collected:** extracted fields and confidence, domain confidence and
-  method, source, quality status.
-- **Runs only** after `dbt build` succeeds (catalog-level tests passed).
-- **Decision rules**, in order (see the decision flow in `high_level_design.md` 3.6):
-  1. Domain confidence low (top domain score below the low-confidence threshold) →
-     `CATEGORY_AMBIGUOUS`. A near tie is not ambiguous; both domains are tagged.
-  2. Extraction confidence borderline → `ROUTE_TO_REVIEW`
-  3. Otherwise an LLM (Cortex `AI_COMPLETE`, structured output) decides:
-     relevant and consistent → `PUBLISH`; off-topic or not a learning resource →
-     `REJECT` with a reason
-  4. LLM output that can't be parsed → `ROUTE_TO_REVIEW` (never publish)
-- **Actions:** insert into the matching table (see 3.4).
-- **Logging:** one `agent_action_log` row per decision, including the evidence JSON.
-- **Safety:** the agent only writes to tables inside Snowflake; it takes no external
-  actions.
-
-## 7. Streamlit app
-- Runs as Streamlit in Snowflake with the owner's rights; queries only the catalog,
-  review, log, and quality tables.
-- Reviewer actions update `review_queue` and record the viewer's username.
-- **Sharing with test users:** `GRANT USAGE ON STREAMLIT <db>.<schema>.<app> TO ROLE <role>;`,
-  then share the app-viewer URL (from `DESCRIBE STREAMLIT`). Requires permission to
-  grant in the bootcamp account; test users must have users in the same account.
-
-## 8. Operations and troubleshooting
-| Symptom | Check |
-| --- | --- |
-| `dbt build` fails a test | A catalog-level test failed; check the dbt test output (record-level failures don't fail the build; they appear in `quarantine_resources`) |
-| Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
-| App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |
-| Test user can't open the app | Check the `USAGE` grant and that they use the app-viewer URL |
-*
-���� 605f75f5e4b1abe75866df2a0dfe6b0a
 �
 docs/user_manual.md�# learningPath — User Manual
 
@@ -1184,183 +1699,6 @@ errors are possible. Always check the original link.
 Not yet. Saved search presets are planned and may be added if time allows.
 *
 ���� 3df4499fe7d908b1a8354c85fb2d4e5e
-�7
-docs/setup.md�6# learningPath — Setup Guide
-
-How this project's development environment was set up: a Snowflake workspace
-connected to this GitHub repository, so code can be written in Snowflake and
-committed and pushed to GitHub.
-
-> Status: covers environment and repository setup only. Pipeline setup (stages,
-> tables, dbt, agent, app) will be added as those components are built; see
-> [technical_manual.md](technical_manual.md).
-
-## 1. Prerequisites
-
-| Item | Value used in this project |
-| --- | --- |
-| Snowflake user and role | A user with a role that has `CREATE INTEGRATION` on the account (here: `ALL_USERS_ROLE`) |
-| Warehouse | `COMPUTE_WH` |
-| Database / schema | `BOOTCAMP.STUDENT_MANA` |
-| GitHub account | `MahnazAkbariKasten` |
-| Repository | `https://github.com/MahnazAkbariKasten/learningPath` |
-
-All steps are done in a web browser (Snowsight and github.com). No local tools are
-required.
-
-## 2. Create the GitHub repository
-
-1. On github.com, create a new repository named `learningPath` under your account.
-2. Make sure it has **at least one commit**, e.g. by selecting "Add a README" when
-   creating it or adding a file afterwards.
-   *Why:* Snowflake Git workspaces don't support empty repositories; they need at
-   least one branch.
-
-## 3. Create a Snowflake API integration for GitHub
-
-An API integration is a Snowflake object that tells Snowflake which external Git
-URLs it may connect to and how to authenticate. Run in Snowsight (SQL):
-
-```sql
-CREATE API INTEGRATION IF NOT EXISTS MANA_GITHUB_INTEGRATION
-  API_PROVIDER = git_https_api
-  API_ALLOWED_PREFIXES = ('https://github.com/MahnazAkbariKasten')
-  API_USER_AUTHENTICATION = (TYPE = SNOWFLAKE_GITHUB_APP)
-  ENABLED = TRUE
-  COMMENT = 'Git access for learningPath (MahnazAkbariKasten)';
-```
-
-- `API_ALLOWED_PREFIXES` limits the integration to repositories under this GitHub
-  account.
-- `SNOWFLAKE_GITHUB_APP` means each user signs in with their own GitHub account
-  through the Snowflake GitHub App (OAuth). No token is stored in Snowflake.
-
-Verify:
-
-```sql
-DESCRIBE API INTEGRATION MANA_GITHUB_INTEGRATION;
-```
-
-Expected: `ENABLED = true`, `API_PROVIDER = GIT_HTTPS_API`,
-`API_ALLOWED_PREFIXES = https://github.com/MahnazAkbariKasten`,
-`API_USER_AUTHENTICATION = {TYPE=SNOWFLAKE_GITHUB_APP}`.
-
-## 4. Install the Snowflake GitHub App on the repository
-
-**This step is required for pushing.** Signing in through OAuth only *authorizes*
-the app (it can confirm who you are). It must also be *installed* on the repository
-before it can write to it.
-
-1. On GitHub: profile picture » **Settings** » **Applications**.
-2. Under **Authorized GitHub Apps**, click **snowflakedb** to open the app page.
-   (It appears there after the first OAuth sign-in from Snowsight; if it isn't
-   there yet, do step 5 first and come back.)
-3. Click **Install** (or **Configure**) and choose your account.
-4. **Repository access:** *Only select repositories* → `learningPath`.
-5. Confirm. The app needs **Contents: Read and write**.
-
-Verify: **Settings » Applications » Installed GitHub Apps** lists **snowflakedb**
-with access to `learningPath`.
-
-## 5. Create the Git-connected workspace
-
-Existing Snowflake workspaces can't be connected to Git, so a new one is created
-from the repository. This is done only in the Snowsight UI.
-
-1. Snowsight » **Projects** » **Workspaces**.
-2. Workspace menu » **From Git repository**.
-3. Fill in:
-   - **Repository URL:** `https://github.com/MahnazAkbariKasten/learningPath.git`
-   - **Workspace name:** `learningPath`
-   - **API integration:** `MANA_GITHUB_INTEGRATION`
-   - **Authentication:** OAuth2
-4. Sign in to GitHub when prompted and approve.
-5. Create the workspace.
-
-The role selected in your Snowsight user menu decides which integrations you can
-pick in this dialog. The workspace itself belongs to your user, not to the role.
-
-## 6. Add `.gitignore`
-
-At the repository root, create `.gitignore` so private and generated files are never
-committed:
-
-```
-# Private notes and reviews (not for the public repo)
-developer_resources/project_notes.md
-developer_resources/proposal_feedback.md
-
-# Secrets and local environment
-.env
-*.pem
-*.p8
-
-# Python and dbt artifacts
-__pycache__/
-.venv/
-target/
-dbt_packages/
-logs/
-```
-
-- `.gitignore` itself **is** committed (it shows as **A**, added), so the rules apply
-  to every copy of the repository.
-- Rules are path patterns. If a file is moved, update its rule, or the file will be
-  picked up again.
-
-## 7. Add project files, commit, and push
-
-1. Add the project files to the workspace (`docs/`, `python/`).
-2. Open the workspace's Git panel and review the changes:
-   - Files to publish are marked **A** (added), **M** (modified), or **D**
-     (deleted).
-   - Files covered by `.gitignore` must **not** appear. If they do, fix the rule
-     before committing.
-3. Write a commit message and select **Commit & push**.
-
-## 8. Verify
-
-On `https://github.com/MahnazAkbariKasten/learningPath`, check:
-
-- **Present:** `.gitignore`, `docs/`, `python/`
-- **Absent:** everything listed in `.gitignore`
-
-If a private file was pushed by mistake, deleting it in a new commit is not enough:
-it stays in the Git history. Remove it from the history and rotate anything
-sensitive it contained.
-
-## 9. Troubleshooting
-
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| Workspace creation fails on an empty repo | The repository has no branch | Add a README or any file on GitHub, then retry |
-| Push fails with an access error | The snowflakedb app is authorized but **not installed** on the repo | Step 4 |
-| No GitHub sign-in option in the workspace | Workspace was created without OAuth | Create the workspace again (step 5) choosing OAuth2 |
-| An ignored file still shows as **A** | The `.gitignore` path doesn't match the file's actual path (e.g. the file was moved) | Correct the rule; check for typos, leading `#`, or extra spaces |
-| Integration missing from the workspace dialog | The current role lacks `USAGE` on it | Switch role in the Snowsight user menu |
-
-### Alternative: personal access token
-If OAuth can't be used, a fine-grained GitHub token can be used instead:
-
-1. GitHub » Settings » Developer settings » Fine-grained tokens: access to
-   `learningPath` only, **Contents: Read and write**, with an expiry date.
-2. Store it in a Snowflake secret yourself, in a Snowsight SQL file. Never paste a
-   token into chat or commit it.
-3. Create an API integration that allows that secret, and select *Personal access
-   token* when creating the workspace.
-
-A secret owned by a shared role can be used by everyone with that role, so keep the
-token's scope narrow and its expiry short.
-
-## 10. Security notes
-
-- No credentials are stored in this repository.
-- The API integration only allows URLs under `https://github.com/MahnazAkbariKasten`.
-- The integration is owned by a shared role, so others with that role could change
-  it; they can't push to this repository, because pushing requires their own GitHub
-  login and the app is installed only on this repo.
-*
-���� f5cf6f24ca97c746035098e613119c33
 �O
 (developer_resources/proposal_feedback.md�N# Instructor Feedback on the learningPath Proposal
 
@@ -1574,182 +1912,315 @@ evaluation, and basic licensing notes, you should be able to deliver a compellin
 measurable MVP that meets all boot camp requirements.
 *
 ���� d718cf23cac74ba38250900ee1abc41d
-�
-docs/capstone_requirements.md�# learningPath
-A searchable, quality-checked catalog of learning resources for Data/AI Engineering, DevOps, Product Management, and UX Design. Built on Snowflake, dbt, and Cortex AI, with an AI curator agent and a Streamlit app.
+�E
+ingestion/poc_source_sizes.sql�DBOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES/*
+================================================================================
+  learningPath | Row-count proof of concept (POC)
+================================================================================
+  Purpose : Before loading anything, ask each source how many records it has,
+            and confirm Snowflake can reach each full-load route.
+  Run     : After sql/setup_schema.sql and sql/setup_external_access.sql.
+            Takes about 2 minutes (pauses respect the sources' rate limits).
+  Role    : ALL_USERS_ROLE
+  Docs    : docs/technical_manual.md, section 4.3 (Million-row proof)
+
+  Output  : One row per source item and metric:
+              source | item | domain | metric | value | status
+            status = 'ok', or the error message when a request failed.
+
+  Note    : These are totals reported by the sources, not the deliverable.
+            The 1M proof is the count taken in dbt staging after dedup.
+================================================================================
+*/
+
+USE ROLE ALL_USERS_ROLE;
+USE SCHEMA BOOTCAMP.LEARNINGPATH;
+
+CREATE OR REPLACE PROCEDURE BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES()
+    RETURNS TABLE (
+        source STRING,
+        item   STRING,
+        domain STRING,
+        metric STRING,
+        value  NUMBER,
+        status STRING
+    )
+    LANGUAGE PYTHON
+    RUNTIME_VERSION = '3.11'
+    PACKAGES = ('snowflake-snowpark-python', 'requests')
+    EXTERNAL_ACCESS_INTEGRATIONS = (LEARNINGPATH_EXTERNAL_ACCESS)
+    HANDLER = 'main'
+    COMMENT = 'learningPath: row-count POC - source totals and route checks'
+AS
+$$
+"""Report record totals per source and domain, and check each download route."""
+
+import time
+import xml.etree.ElementTree as ET
+from typing import Callable, List, Optional, Tuple
+
+import requests
+from snowflake.snowpark import DataFrame, Session
+from snowflake.snowpark.types import LongType, StringType, StructField, StructType
+
+# ------------------------------------------------------------------------------
+# Configuration: which source items count toward which domain
+# ------------------------------------------------------------------------------
+ARXIV_CATEGORIES = {
+    "cs.DB": "Data/AI",   # Databases
+    "cs.LG": "Data/AI",   # Machine Learning
+    "cs.AI": "Data/AI",   # Artificial Intelligence
+    "cs.SE": "DevOps",    # Software Engineering
+    "cs.HC": "UX",        # Human-Computer Interaction
+}
+
+STACKEXCHANGE_SITES = {
+    "datascience": "Data/AI",
+    "devops": "DevOps",
+    "pm": "PM",
+    "ux": "UX",
+}
+
+GITHUB_TOPICS = {
+    "dbt": "Data/AI",
+    "data-engineering": "Data/AI",
+    "machine-learning": "Data/AI",
+    "mlops": "Data/AI",
+    "devops": "DevOps",
+    "kubernetes": "DevOps",
+    "terraform": "DevOps",
+    "product-management": "PM",
+    "ux": "UX",
+    "ux-design": "UX",
+}
+
+HTTP_HEADERS = {"User-Agent": "learningPath-source-poc"}
+HTTP_TIMEOUT_SECONDS = 120
+
+ARXIV_PAUSE_SECONDS = 3    # arXiv asks clients to wait 3 s between requests
+GITHUB_PAUSE_SECONDS = 7   # unauthenticated GitHub search: 10 requests/minute
+
+RESULT_SCHEMA = StructType([
+    StructField("SOURCE", StringType()),
+    StructField("ITEM", StringType()),
+    StructField("DOMAIN", StringType()),
+    StructField("METRIC", StringType()),
+    StructField("VALUE", LongType()),
+    StructField("STATUS", StringType()),
+])
+
+ResultRow = Tuple[str, str, str, str, Optional[int], str]
+
+
+# ------------------------------------------------------------------------------
+# Source requests: each returns one integer total, or raises on failure
+# ------------------------------------------------------------------------------
+def arxiv_category_total(category: str) -> int:
+    """Number of arXiv papers listed in one category (search API)."""
+    response = requests.get(
+        "https://export.arxiv.org/api/query",
+        # max_results=1: a request with 0 returned HTTP 500 in testing
+        params={"search_query": f"cat:{category}", "max_results": 1},
+        headers=HTTP_HEADERS,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    namespace = {"opensearch": "http://a9.com/-/spec/opensearch/1.1/"}
+    root = ET.fromstring(response.content)
+    return int(root.find("opensearch:totalResults", namespace).text)
+
+
+def arxiv_oai_cs_total() -> int:
+    """Size of the arXiv 'cs' set in the OAI-PMH feed (the full-load route).
+
+    The first page of a harvest carries a resumption token whose
+    completeListSize attribute is the total number of records in the set.
+    """
+    response = requests.get(
+        "https://oaipmh.arxiv.org/oai",
+        params={"verb": "ListRecords", "set": "cs", "metadataPrefix": "arXiv"},
+        headers=HTTP_HEADERS,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    namespace = {"oai": "http://www.openarchives.org/OAI/2.0/"}
+    token = ET.fromstring(response.content).find(".//oai:resumptionToken", namespace)
+    return int(token.attrib["completeListSize"])
+
+
+def stackexchange_site_totals(site: str) -> dict:
+    """Question and answer totals for one Stack Exchange site."""
+    response = requests.get(
+        "https://api.stackexchange.com/2.3/info",
+        params={"site": site},
+        headers=HTTP_HEADERS,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json()["items"][0]
+
+
+def stackexchange_dump_bytes(site: str) -> int:
+    """Size of the site's data dump file; also proves the download is reachable."""
+    response = requests.head(
+        f"https://archive.org/download/stackexchange/{site}.stackexchange.com.7z",
+        headers=HTTP_HEADERS,
+        timeout=HTTP_TIMEOUT_SECONDS,
+        allow_redirects=True,
+    )
+    response.raise_for_status()
+    return int(response.headers["Content-Length"])
+
+
+def github_topic_total(topic: str) -> int:
+    """Number of public GitHub repositories tagged with one topic."""
+    response = requests.get(
+        "https://api.github.com/search/repositories",
+        params={"q": f"topic:{topic}", "per_page": 1},
+        headers=HTTP_HEADERS,
+        timeout=HTTP_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return int(response.json()["total_count"])
+
+
+# ------------------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------------------
+def measure(source: str, item: str, domain: str, metric: str,
+            request: Callable[[], int]) -> ResultRow:
+    """Run one request and return a result row.
+
+    A failure is recorded in the status column instead of stopping the run,
+    so one unreachable source does not hide the results of the others.
+    """
+    try:
+        return (source, item, domain, metric, request(), "ok")
+    except Exception as error:  # noqa: BLE001 - report any failure as data
+        return (source, item, domain, metric, None, f"error: {error}"[:500])
+
+
+# ------------------------------------------------------------------------------
+# Entry point
+# ------------------------------------------------------------------------------
+def main(session: Session) -> DataFrame:
+    rows: List[ResultRow] = []
+
+    # arXiv: papers per category, then the full-load feed size
+    for category, domain in ARXIV_CATEGORIES.items():
+        rows.append(measure("arxiv", category, domain, "papers",
+                            lambda: arxiv_category_total(category)))
+        time.sleep(ARXIV_PAUSE_SECONDS)
+    rows.append(measure("arxiv", "set:cs (OAI-PMH)", "all", "records",
+                        arxiv_oai_cs_total))
+
+    # Stack Exchange: one API call per site gives both totals
+    for site, domain in STACKEXCHANGE_SITES.items():
+        try:
+            totals = stackexchange_site_totals(site)
+            rows.append(("stackexchange", site, domain, "questions",
+                         int(totals["total_questions"]), "ok"))
+            rows.append(("stackexchange", site, domain, "answers",
+                         int(totals["total_answers"]), "ok"))
+        except Exception as error:  # noqa: BLE001 - report any failure as data
+            rows.append(("stackexchange", site, domain, "questions+answers",
+                         None, f"error: {error}"[:500]))
+        rows.append(measure("stackexchange", site, domain, "dump_bytes",
+                            lambda: stackexchange_dump_bytes(site)))
+
+    # GitHub: repositories per topic
+    for topic, domain in GITHUB_TOPICS.items():
+        rows.append(measure("github", topic, domain, "repos",
+                            lambda: github_topic_total(topic)))
+        time.sleep(GITHUB_PAUSE_SECONDS)
+
+    return session.create_dataframe(rows, schema=RESULT_SCHEMA)
+$$;
+
+-- Run the POC
+CALL BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES();
+,
+�Ҡ�""7f76e466de39fbdffbd1a65edf97d362"
+�
+sql/setup_external_access.sql�/*
+================================================================================
+  learningPath | Setup: external access for source downloads
+================================================================================
+  Purpose : Allow learningPath procedures to call the source websites
+            (arXiv, Stack Exchange, GitHub). Snowflake code cannot reach the
+            internet unless a network rule and an integration allow it.
+  Run     : Once, after sql/setup_schema.sql. Re-run after changing the host list.
+  Role    : ALL_USERS_ROLE (CREATE INTEGRATION on the account; owns the schema).
+  Docs    : docs/setup_external_access.md
+
+  Objects created
+    1. BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE   network rule (schema level)
+    2. LEARNINGPATH_EXTERNAL_ACCESS                  integration (account level)
+================================================================================
+*/
+
+USE ROLE ALL_USERS_ROLE;
+USE SCHEMA BOOTCAMP.LEARNINGPATH;
+
+-- -----------------------------------------------------------------------------
+-- 1. Network rule: the allow-list of hosts. Requests to any other host fail.
+--    Port 443 = HTTPS only.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE NETWORK RULE BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE
+    MODE       = EGRESS        -- outbound: from Snowflake to the internet
+    TYPE       = HOST_PORT
+    VALUE_LIST = (
+        'export.arxiv.org:443',       -- arXiv search API
+        'oaipmh.arxiv.org:443',       -- arXiv OAI-PMH metadata feed (full load)
+        'api.stackexchange.com:443',  -- Stack Exchange API: per-site totals
+        'archive.org:443',            -- Stack Exchange data dumps: download page
+        '*.us.archive.org:443',       -- archive.org redirects file downloads to
+        '*.eu.archive.org:443',       --   regional servers; a wildcard matches one
+        '*.ca.archive.org:443',       --   subdomain level, so each region is listed
+        'api.github.com:443'          -- GitHub search API: repositories by topic
+    )
+    COMMENT    = 'learningPath: hosts allowed for source data downloads';
+
+-- -----------------------------------------------------------------------------
+-- 2. External access integration: turns the rule on. A procedure gets access
+--    only if it names this integration in EXTERNAL_ACCESS_INTEGRATIONS.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE EXTERNAL ACCESS INTEGRATION LEARNINGPATH_EXTERNAL_ACCESS
+    ALLOWED_NETWORK_RULES = (BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE)
+    ENABLED               = TRUE
+    COMMENT               = 'learningPath: outbound access for source data downloads';
+
+-- Verify
+SHOW EXTERNAL ACCESS INTEGRATIONS LIKE 'LEARNINGPATH%';
+
+-- Teardown (only when the project no longer needs downloads):
+-- DROP EXTERNAL ACCESS INTEGRATION LEARNINGPATH_EXTERNAL_ACCESS;
+-- DROP NETWORK RULE BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE;
 *
-���� 94ef555d9302bdca022acdb6ec77ce03
-�A
-docs/proposal.md�A# learningPath — Capstone Proposal
+�Ҡ� 12eadb9b5f88031db78a0f496470b26f
+�
+sql/setup_schema.sql�/*
+================================================================================
+  learningPath | Setup: project schema
+================================================================================
+  Purpose : Create the dedicated schema that holds every learningPath object
+            (network rule, stages, raw tables, dbt models, agent tables, app).
+  Run     : Once, before any other setup script.
+  Role    : ALL_USERS_ROLE (has CREATE SCHEMA on database BOOTCAMP).
+  Docs    : docs/technical_manual.md, section 1 (Environment).
 
-**Program:** Senior AI Analytics Engineering Boot Camp
-**Author:** Mana
-**Deadline:** January 4, 2027 (extended from December 27, 2026)
-**Route:** High variety
+  Why a dedicated schema: it keeps learningPath apart from lab objects in
+  STUDENT_MANA, makes grants for test users simple (one schema), and lets the
+  whole project be inspected or removed as one unit.
+================================================================================
+*/
 
-## 1. Problem
-Someone who wants to learn a skill has to search many outlets: papers, GitHub repos,
-videos, courses, Q&A sites. They check each result against their own criteria (cost,
-length, level, format) by hand and hope it fits. The work is slow and inconsistent, and
-results from different outlets are hard to compare.
+USE ROLE ALL_USERS_ROLE;
 
-## 2. Proposed solution
-**learningPath** is a searchable catalog of learning resources collected from many
-outlets and kept in one place. Every resource is:
+CREATE SCHEMA IF NOT EXISTS BOOTCAMP.LEARNINGPATH
+    COMMENT = 'learningPath: curated, multi-domain learning catalog';
 
-- **Categorized**: free/paid · short/long/path · text/repo/course/program
-- **Assigned a domain**: Data/AI Engineering, DevOps, Product Management, UX Design
-- **Quality-checked** by automated data tests
-- **Curated** by an AI agent that publishes it, rejects it, or sends it to a person
-  for review
-
-The goal is one systematic, searchable place where learners can find and compare
-resources by the criteria that matter to them.
-
-## 3. Objectives
-1. Combine at least four outlets into one common resource model.
-2. Process at least 1,000,000 real source records through dbt.
-3. Extract structured details from unstructured files (PDFs, READMEs) with AI.
-4. Assign each resource to the right domain, and measure how accurate that is.
-5. Block bad records from reaching the agent.
-6. Have an agent take logged, reviewable actions.
-7. Show it all in a Streamlit app that test users can try.
-
-## 4. Scope
-
-### In scope (capstone)
-- Sources: arXiv metadata, Stack Exchange dumps (datascience, devops, pm, ux),
-  GitHub repos and READMEs, sampled course syllabus PDFs
-- Four domains: Data/AI Engineering, DevOps, Product Management, UX Design
-- AI extraction of topic, level, prerequisites, hours, cost, and format, with a
-  confidence score
-- Domain classification: rules first, AI fallback, checked against a labeled sample
-- Two-level quality gate: row-level rules quarantine failing records; dbt tests on
-  the clean catalog must pass before the agent runs
-- Curator agent with four actions and a full action log
-- Streamlit app: Catalog, Review Queue, Agent Log, Quality & Lineage
-
-> **Note:** The data sources and domain areas listed above are subject to change as
-> I explore more options. Any replacement will still meet the bootcamp requirements
-> (at least 1,000,000 source records and at least one unstructured format).
-
-### Good to have (if time allows)
-**Saved search preferences.** A user can save their catalog search criteria and
-reuse them instead of setting filters every time.
-- Saved criteria: domains, cost (free/paid), length (short/long/path), format,
-  level, maximum hours, keywords
-- One or more named presets per user (e.g., "Free DevOps repos, beginner")
-- Loading a preset applies its filters to the Catalog page; a default preset can
-  load automatically
-- Storage: a `user_search_preferences` table keyed by the Snowflake username
-  (`preference_id`, `user_name`, `preset_name`, `criteria` JSON, `is_default`,
-  `updated_at`)
-- dbt/data tests: unique preset name per user; criteria values from the accepted
-  lists
-- Built only after every required item is done; it doesn't change the pipeline or
-  the agent
-
-### Out of scope (future iterations)
-- Video transcripts
-- More domains and sources
-
-## 5. How the bootcamp requirements are met
-| Requirement | How learningPath meets it |
-| --- | --- |
-| Snowflake + dbt | Raw data in Snowflake; dbt staging → intermediate → marts |
-| ≥ 1M rows | arXiv, Stack Exchange, and GitHub records counted in staging; grain: one row per source resource record, deduplicated, before joins |
-| Data quality | Key tests, accepted values, "free means no price", "short means limited hours", extraction confidence threshold, classification accuracy ≥ 85% |
-| Bad-record demo | A syllabus marked "free" with a $499 price fails a row-level rule, is quarantined, and never reaches the agent, while the rest of the pipeline runs |
-| Agentic action | Curator writes `PUBLISH`, `REJECT`, `ROUTE_TO_REVIEW`, or `CATEGORY_AMBIGUOUS` to Snowflake tables; logs evidence, decision, action, and outcome |
-| Frontend | Streamlit in Snowflake app with results, last refresh time, and the agent's action history |
-| Variety | Fields extracted from PDFs and READMEs feed the catalog and the agent; each field can be traced to its source file |
-
-## 6. Solution overview
-1. **Ingest:** Python loaders put the sources into Snowflake raw tables and a file stage.
-2. **Extract:** Cortex AI functions turn PDFs and READMEs into structured fields.
-3. **Transform:** dbt combines the sources into one schema, assigns domains, and
-   builds the catalog.
-4. **Test:** records that fail a row-level rule are quarantined; dbt tests on the
-   clean catalog must pass before the agent runs.
-5. **Act:** the Curator agent decides, writes its action, and logs it.
-6. **Review:** people browse the catalog and resolve review tasks in Streamlit.
-
-The architecture and component details are in
-[high_level_design.md](high_level_design.md).
-
-## 7. Technology
-| Area | Choice |
-| --- | --- |
-| Data platform | Snowflake (`BOOTCAMP.STUDENT_MANA`) |
-| Transformation and tests | dbt |
-| AI | Snowflake Cortex AI functions |
-| Agent | Python (planned: stored procedure in Snowflake; final choice still open) |
-| Frontend | Streamlit in Snowflake |
-
-## 8. Milestones
-1. Confirm source sizes per domain; set up Snowflake objects and the dbt project.
-2. Land arXiv and Stack Exchange data; build staging models; prove the 1M-row count.
-3. Land GitHub READMEs and syllabus PDFs; run AI extraction.
-4. Build the unified and classified models; add the labeled sample and all tests;
-   run the quarantine demo.
-5. Build the Curator agent, review queue, and action log.
-6. Build the Streamlit app; share it with test users.
-7. Finish the README, architecture diagram, test evidence, and demo recording.
-8. *If time allows:* saved search preferences.
-
-Data/AI and DevOps are built end to end first; PM and UX are added after.
-
-## 9. Risks and mitigations
-| Risk | Mitigation |
-| --- | --- |
-| Too little PM and UX data | Stack Exchange pm and ux sites, plus sampled syllabi |
-| Wrong domain assignments | Rules first, AI fallback, and an accuracy test with a threshold |
-| AI cost | Run extraction only on sampled files |
-| New to dbt and Snowflake | Small first slice (two domains), then expand |
-| Not enough time | Two domains still meet every requirement |
-
-## 10. Success criteria
-- [ ] Count query shows ≥ 1,000,000 source records at the stated grain
-- [ ] `dbt build` passes; the bad-record demo shows quarantine working
-- [ ] Classification accuracy ≥ 85% against the labeled sample
-- [ ] Agent action log shows all four decision types, with evidence
-- [ ] An extracted field can be traced to its source PDF in the app
-- [ ] At least one test user has used the app and completed a review
-
-## 11. Deliverables
-Submitted by January 4, 2027.
-
-### Code (GitHub repository)
-- Pipeline, dbt, agent, and Streamlit app code
-- README with:
-  - Setup and run instructions, including `run_pipeline`
-  - Environment variables and a sample `.env` template (no real credentials)
-  - Data source links and an **Attribution/License** section
-  - Architecture diagram
-- A minimal `labeled_sample.csv` committed as a dbt seed
-
-### Documentation
-- This proposal
-- High-level design
-- Technical manual, including:
-  - Table/ERD list: schemas, key fields, and accepted-value lists
-  - dbt test names, and a description of the custom classification test with its
-    expected assertions
-- User manual
-
-### Evidence
-- Row-count queries and results per source and domain, plus the total, at the stated
-  grain
-- dbt test results from a passing run
-- Bad-record demo: the failing rule, the quarantine row, and no agent action for it
-- Classification metrics from the labeled sample
-- Sample agent actions with evidence and outcome, visible in the app and the
-  action log
-
-### Demo
-- Screenshots or a short recording of the Streamlit app by December 29, 2026
-- Final demo recording: an extracted field traced back to its source file, and the
-  agent's actions
-- App access: a link for reviewers or, if it requires login, screenshots included in
-  the submission*
-Ӧ�� bb18dda52a113210caea4caecbff2784
+-- Verify
+SHOW SCHEMAS LIKE 'LEARNINGPATH' IN DATABASE BOOTCAMP;
+*
+�͠� 96b26641c671d111048cb2cb49c56f23

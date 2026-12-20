@@ -10,7 +10,7 @@
 | --- | --- |
 | Snowflake account | Bootcamp account |
 | Code repository | `https://github.com/MahnazAkbariKasten/learningPath` (Git-connected Snowsight workspace `learningPath`, API integration `MANA_GITHUB_INTEGRATION`) |
-| Database / schema | `BOOTCAMP.STUDENT_MANA` (sub-schemas or prefixes for raw, staging, marts) |
+| Database / schema | `BOOTCAMP.LEARNINGPATH`, a dedicated project schema (created by `sql/setup_schema.sql`) |
 | Warehouse | `COMPUTE_WH` |
 | Role | `ALL_USERS_ROLE` |
 | Transformation | dbt (Snowflake adapter) |
@@ -30,9 +30,11 @@ session; local runs use `~/.dbt/profiles.yml`.
 │   ├── proposal.md
 │   ├── high_level_design.md
 │   ├── technical_manual.md
-│   └── user_manual.md
-├── ingestion/                 # Python loaders, one per source
-├── sql/                       # setup DDL: stages, raw tables, agent tables
+│   ├── user_manual.md
+│   ├── setup_github_workspace.md  # one-time setup: GitHub repo + Git-connected workspace
+│   └── setup_external_access.md   # one-time setup: outbound access for downloads
+├── ingestion/                 # loaders, one per source; poc_source_sizes.sql (row-count POC)
+├── sql/                       # setup DDL: setup_external_access.sql, stages, raw tables, agent tables
 ├── dbt/
 │   ├── dbt_project.yml
 │   ├── models/{staging,intermediate,marts}/
@@ -155,6 +157,56 @@ FROM (
 );
 ```
 Record the query and its result in the README.
+
+### 4.4 Source-size proof of concept (2026-12-20)
+Before building the loaders, each source was asked how many records it has, to
+confirm the 1M target is reachable and that Snowflake can reach each download route.
+
+- **Code:** `ingestion/poc_source_sizes.sql`, procedure
+  `BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES()`. It stores no data; it only returns a
+  result table, so it is safe to re-run.
+- **Requires:** `sql/setup_schema.sql`, `sql/setup_external_access.sql`.
+- **Run:** `CALL BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES();` (about 2 minutes).
+
+**Results** (totals reported by the sources, before dedup):
+
+| Source | Item | Domain | Records |
+| --- | --- | --- | --- |
+| arXiv | cs.DB | Data/AI | 13,041 |
+| arXiv | cs.LG | Data/AI | 306,246 |
+| arXiv | cs.AI | Data/AI | 220,372 |
+| arXiv | cs.SE | DevOps | 32,063 |
+| arXiv | cs.HC | UX | 34,908 |
+| Stack Exchange | datascience (questions + answers) | Data/AI | 79,435 |
+| Stack Exchange | devops | DevOps | 13,355 |
+| Stack Exchange | pm | PM | 26,031 |
+| Stack Exchange | ux | UX | 119,251 |
+| GitHub | dbt, data-engineering, machine-learning, mlops | Data/AI | 341,882 |
+| GitHub | devops, kubernetes, terraform | DevOps | 171,634 |
+| GitHub | product-management | PM | 4,886 |
+| GitHub | ux, ux-design | UX | 9,067 |
+
+| Source | Raw total | Note |
+| --- | --- | --- |
+| arXiv | 606,630 | Papers can be listed in several categories (cs.LG and cs.AI overlap often), so the deduplicated count is lower |
+| Stack Exchange | 238,072 | Questions and answers are separate posts, each with its own post id |
+| GitHub | 527,469 | Repos can carry several topics, so the deduplicated count is lower |
+| **All** | **1,372,171** | Before dedup |
+
+**Download routes:**
+- **Stack Exchange:** all four dump files are reachable (16 MB to 127 MB each).
+- **arXiv OAI-PMH feed:** reachable. It didn't report a total list size, so the
+  category counts above are used for sizing.
+- **GitHub:** reachable.
+
+**Findings**
+- The 1M target is reachable, but the margin after dedup is not large. arXiv and
+  Stack Exchange are the base; GitHub supplies the rest.
+- GitHub search returns at most 1,000 results per query, so the GitHub loader
+  must split each topic into smaller queries (for example, by creation date).
+- PM is the smallest domain (about 31K records), coming mostly from Stack Exchange.
+- The network rule needed `oaipmh.arxiv.org` and regional archive.org servers
+  (`*.eu`, `*.ca`); see `docs/setup_external_access.md`.
 
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.

@@ -14,7 +14,7 @@ committed and pushed to GitHub.
 | --- | --- |
 | Snowflake user and role | A user with a role that has `CREATE INTEGRATION` on the account (here: `ALL_USERS_ROLE`) |
 | Warehouse | `COMPUTE_WH` |
-| Database / schema | `BOOTCAMP.STUDENT_MANA` |
+| Database / schema | `BOOTCAMP.LEARNINGPATH` (project schema, see `sql/setup_schema.sql`) |
 | GitHub account | `MahnazAkbariKasten` |
 | Repository | `https://github.com/MahnazAkbariKasten/learningPath` |
 
