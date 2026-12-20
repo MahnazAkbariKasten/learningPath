@@ -116,8 +116,10 @@ control cost, extraction runs only on the sampled files.
 - **Staging**: one model per source; renames, type casts, dedup. The million-row
   count is taken here.
 - **Intermediate**: `int_resources_unified` maps all sources to one common schema;
-  `int_domain_classified` assigns `primary_domain`, `secondary_domains`, and
-  `domain_confidence`, using rules first (source category or site, topics, keywords)
+  `int_domain_classified` tags each resource with every domain it belongs to
+  (overlaps get both tags), records the highest-scoring `top_domain` and its
+  `domain_confidence`, and stores the tags one row per resource and domain for fast
+  lookup by domain. It uses rules first (source category or site, topics, keywords)
   and AI classification only where rules can't decide.
 - **Marts**: `dim_resource_catalog` (categorized, agent-eligible) and
   `quarantine_resources` (failed records).
@@ -163,7 +165,7 @@ metadata, domain confidence, source), and takes one action:
 | --- | --- |
 | `PUBLISH` | Insert into `catalog_published` |
 | `ROUTE_TO_REVIEW` | Insert a task into `review_queue` (uncertain extraction) |
-| `CATEGORY_AMBIGUOUS` | Insert a task into `review_queue` (low or tied domain confidence) |
+| `CATEGORY_AMBIGUOUS` | Insert a task into `review_queue` (low domain confidence) |
 | `REJECT` | Insert into `catalog_rejected` with a reason |
 
 Every decision is written to `agent_action_log` with the evidence, decision, action,
@@ -181,11 +183,11 @@ dbt build passed? (catalog-level tests)
         v
 For each resource: collect evidence
   extracted fields + extraction confidence
-  primary/secondary domain + domain confidence
+  domain tags, top domain + domain confidence
   source, quality status
         |
         v
-Rule 1: domain confidence low, or top two domains tied?
+Rule 1: domain confidence low (no domain scores well)?
   yes -> CATEGORY_AMBIGUOUS -> review_queue task
   no  |
       v
@@ -226,13 +228,15 @@ Human review (Streamlit Review Queue)
 
 #### Example
 A GitHub repo "k8s-design-patterns" has domain scores DevOps 0.52 / UX 0.48 and
-extraction confidence 0.91. Rule 1 fires (near tie) → `CATEGORY_AMBIGUOUS` →
+extraction confidence 0.91. No domain reaches the low-confidence threshold, so Rule 1 fires →
+`CATEGORY_AMBIGUOUS` →
 review task #341 with both candidate domains → a reviewer approves it as DevOps → it
 is published, and the log shows every step.
 
 #### Open points
-- Confidence cutoffs and the "tie" margin still need values; tune them against the
-  labeled sample.
+- The tag threshold and the low-confidence threshold for domains still need values;
+  tune them against the labeled sample. (Extraction cutoffs are set: see the
+  technical manual 5.3.)
 - "Low quality" isn't defined yet; for now `REJECT` covers off-topic items and
   things that aren't learning resources.
 

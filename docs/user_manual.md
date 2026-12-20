@@ -34,10 +34,14 @@ Find learning resources.
 
 - **Search** by keyword in the title or description.
 - **Filter** by:
-  - Domain: Data/AI, DevOps, PM, UX
+  - Domain: Data/AI, DevOps, PM, UX. A resource that belongs to more than one
+    domain is tagged with each and shows up under each.
   - Cost: free / paid
-  - Length: short / long / path
+  - Length: bite (up to 1 h) / short (up to 5 h) / long (up to 20 h) /
+    extended (up to 60 h) / path (over 60 h)
   - Format: text / repo / course / program
+  - Level: beginner (how to start) / intermediate (practical features) /
+    advanced (advanced features) / pro (what happens under the hood)
 - Each result shows the title, link, source, domain, categories, and the level and
   estimated hours when available.
 - Only resources the Curator published (or a reviewer approved) appear here.
@@ -48,7 +52,7 @@ For reviewers. It lists resources the Curator flagged instead of publishing.
 | Reason | What it means |
 | --- | --- |
 | `ROUTE_TO_REVIEW` | Extracted details (cost, hours, level) may be wrong |
-| `CATEGORY_AMBIGUOUS` | The resource could belong to more than one domain |
+| `CATEGORY_AMBIGUOUS` | The system isn't confident which domain the resource belongs to |
 
 To review a resource:
 1. Open the task to see the resource, the Curator's evidence, and the source file.

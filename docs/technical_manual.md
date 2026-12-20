@@ -61,15 +61,26 @@ session; local runs use `~/.dbt/profiles.yml`.
 | `source_record_id` | ID in the original source |
 | `title`, `url`, `description` | Basic metadata |
 | `cost_type`, `price` | free / paid, amount if paid |
-| `length_type`, `est_hours` | short / long / path, estimated hours |
+| `length_type`, `est_hours` | bite / short / long / extended / path (see 3.5), estimated hours |
 | `format` | text / repo / course / program |
-| `level`, `prerequisites` | From extraction where available |
+| `level`, `prerequisites` | beginner / intermediate / advanced / pro (see 3.5); from extraction where available |
 | `source_file_path` | For lineage back to the source PDF or README |
 | `loaded_at` | Load timestamp (used for "last refreshed") |
 
 ### 3.3 Classification (`int_domain_classified`)
-Adds `primary_domain` (one of Data/AI, DevOps, PM, UX), `secondary_domains`,
-`domain_confidence`, and `classification_method` (rule / ai).
+Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
+
+| Column | Description |
+| --- | --- |
+| `domains` | All domains the resource is tagged with (see 3.5) |
+| `top_domain` | The highest-scoring domain; used as the default label, for sorting, and for accuracy measurement |
+| `domain_confidence` | Score of `top_domain` |
+| `classification_method` | rule / ai |
+
+For fast lookup by domain, the tags are also stored one row per resource and domain
+in `resource_domains` (`resource_id`, `domain`, `domain_score`, `is_top_domain`),
+clustered by `domain`. Filtering the catalog by a domain then reads only that
+domain's rows and joins to the catalog on `resource_id`.
 
 ### 3.4 Marts and agent tables
 | Object | Purpose |
@@ -80,6 +91,42 @@ Adds `primary_domain` (one of Data/AI, DevOps, PM, UX), `secondary_domains`,
 | `catalog_rejected` | Rejected resources + reason |
 | `review_queue` | Tasks for people: `task_id`, `resource_id`, `reason`, `status` (open / approved / rejected), `reviewer`, `reviewed_at` |
 | `agent_action_log` | `run_id`, `resource_id`, `evidence` (JSON), `decision`, `action`, `outcome`, `created_at` |
+
+### 3.5 Definitions
+These values are stored as dbt seeds, so models and `accepted_values` tests read
+them from one place.
+
+**Domains**
+- A resource is tagged with **every** domain it belongs to. A resource in the
+  overlap of two domains (e.g., MLOps: Data/AI and DevOps) gets both tags, and all
+  tags count equally in search and filters.
+- A domain is tagged when its score reaches the **tag threshold**.
+- The highest-scoring domain is also recorded as `top_domain`.
+- A near tie between two domains is not a problem: both are tagged.
+- Only **low confidence** (`top_domain` score below the **low-confidence
+  threshold**) sends a resource to review as `CATEGORY_AMBIGUOUS`.
+- Threshold values: not yet set (the instructor suggested 0.60 for low confidence).
+
+**Length (`length_type`)**, derived from `est_hours`. These are the default cutoffs;
+a domain can override them with its own (seed `length_cutoffs`, keyed by domain, with
+a `default` row).
+
+| Length | Estimated hours |
+| --- | --- |
+| bite | ≤ 1 h |
+| short | > 1 h and ≤ 5 h |
+| long | > 5 h and ≤ 20 h |
+| extended | > 20 h and ≤ 60 h |
+| path | > 60 h |
+
+**Level (`level`)**
+
+| Level | Meaning |
+| --- | --- |
+| beginner | Covers how to start with the domain |
+| intermediate | Covers some practical features of the domain |
+| advanced | Covers advanced features of the domain |
+| pro | Covers what happens under the hood |
 
 ## 4. Pipeline
 
@@ -120,7 +167,7 @@ Each record is checked as the models are built. Failing records are written to
 | Rule | Implementation |
 | --- | --- |
 | A free resource has no price | Model logic: `cost_type = 'free' AND price > 0` → quarantine |
-| A short resource stays under the hours limit | Model logic: `length_type = 'short' AND est_hours > limit` → quarantine |
+| A resource's hours match its length type | Model logic: `est_hours` outside the range for its `length_type` (domain cutoffs, else default) → quarantine |
 | Extraction confidence at or above the quarantine cutoff | Model logic: confidence below the cutoff → quarantine |
 
 ### 5.2 dbt tests (on the clean output)
@@ -130,18 +177,19 @@ doesn't run.
 | Test | Implementation |
 | --- | --- |
 | `resource_id`, `url` unique and not null | Generic dbt tests |
-| `primary_domain`, `cost_type`, `length_type`, `format` in accepted values | `accepted_values` |
+| `top_domain`, `resource_domains.domain`, `cost_type`, `length_type`, `format`, `level` in accepted values | `accepted_values` |
 | No overlap between quarantine and catalog | Singular test: join returns 0 rows |
+| One row per resource and domain; exactly one top domain per resource | `unique` on (`resource_id`, `domain`) in `resource_domains`; singular test on `is_top_domain` |
 | Classification accuracy ≥ 85% | Singular test joining `int_domain_classified` to `labeled_sample` |
 
 ### 5.3 Confidence thresholds
-- Below the **quarantine cutoff**: quarantined.
-- Between the cutoff and the **trust level**: reaches the agent, which routes it to
-  review.
-- At or above the trust level: handled normally.
+Applied to extraction confidence:
 
-Values are not final; see the instructor's suggested defaults in
-`proposal_feedback.md` (cutoff 0.55, trust 0.80).
+| Confidence | Result |
+| --- | --- |
+| < 0.55 (**quarantine cutoff**) | Quarantined |
+| ≥ 0.55 and < 0.80 | Reaches the agent, which routes it to review |
+| ≥ 0.80 (**trust level**) | Handled normally |
 
 **Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
 `dbt build`, and show that the build still succeeds, the record is in
@@ -153,7 +201,8 @@ Values are not final; see the instructor's suggested defaults in
   method, source, quality status.
 - **Runs only** after `dbt build` succeeds (catalog-level tests passed).
 - **Decision rules**, in order (see the decision flow in `high_level_design.md` 3.6):
-  1. Domain confidence low, or the top two domains are tied → `CATEGORY_AMBIGUOUS`
+  1. Domain confidence low (top domain score below the low-confidence threshold) →
+     `CATEGORY_AMBIGUOUS`. A near tie is not ambiguous; both domains are tagged.
   2. Extraction confidence borderline → `ROUTE_TO_REVIEW`
   3. Otherwise an LLM (Cortex `AI_COMPLETE`, structured output) decides:
      relevant and consistent → `PUBLISH`; off-topic or not a learning resource →
