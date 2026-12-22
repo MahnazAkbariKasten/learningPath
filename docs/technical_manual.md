@@ -184,6 +184,20 @@ FROM (
 ```
 Record the query and its result in the README.
 
+**Staging build (2026-12-21): `dbt build --select stg_arxiv`**
+
+| Step | Result |
+| --- | --- |
+| View `BOOTCAMP.LEARNINGPATH.STG_ARXIV` | Created |
+| `unique` and `not_null` on `resource_id` | PASS |
+| `unique` and `not_null` on `source_record_id` | PASS |
+| `not_null` on `title`, `url` | PASS |
+| `accepted_values` on `source` (`arxiv`) | PASS |
+| Total | PASS=8, WARN=0, ERROR=0 (1 model, 7 tests, 4.7 s; dbt 1.9.4) |
+
+The two source tests on `RAW_ARXIV.arxiv_id` (`models/sources.yml`) run with a full
+`dbt build`; `--select stg_arxiv` selects only the model and its own tests.
+
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to
 confirm the 1M target is reachable and that Snowflake can reach each download route.
