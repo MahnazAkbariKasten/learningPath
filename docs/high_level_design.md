@@ -31,7 +31,7 @@ find and compare resources by the criteria that matter to them.
 | Requirement | Design answer |
 | --- | --- |
 | Snowflake + dbt | Raw data landed in Snowflake; dbt builds staging → intermediate → marts |
-| ≥ 1,000,000 rows | Broad source datasets (arXiv, Stack Exchange, GitHub) landed raw; counted in staging at the grain **one row per source resource record**, after dedup and before joins |
+| ≥ 1,000,000 rows | Broad source datasets (arXiv, GitHub) landed raw; counted in staging at the grain **one row per source resource record**, after dedup and before joins. arXiv alone provides 1,080,381 records |
 | Data quality | Key tests, accepted values, data-specific rules, classification-accuracy test; failures quarantined |
 | Agentic action | Curator agent publishes, rejects, or writes review tasks; every run logged |
 | Frontend | Streamlit in Snowflake app |
@@ -41,7 +41,7 @@ find and compare resources by the criteria that matter to them.
 
 ```
 SOURCES
-  arXiv (OAI-PMH XML) | Stack Exchange | GitHub + READMEs | Syllabi (PDF)
+  arXiv (OAI-PMH XML) | GitHub + READMEs | Syllabi (PDF)
         |
         v
 [1] INGESTION  (Python loader procedures)
@@ -50,8 +50,8 @@ SOURCES
         |
         v
 [2] RAW LAYER  (Snowflake)
-    RAW_ARXIV, RAW_STACKEXCHANGE, RAW_GITHUB, RAW_LOAD_LOG
-    one stage per source: ARXIV_, STACKEXCHANGE_, GITHUB_, SYLLABUS_STAGE
+    RAW_ARXIV, RAW_GITHUB, RAW_LOAD_LOG
+    one stage per source: ARXIV_, GITHUB_, SYLLABUS_STAGE
         |
         +--> [3] AI EXTRACTION (Cortex)
         |        PDF/README -> topic, level, hours, cost,
@@ -92,9 +92,8 @@ scheduled task). Box 7, the app, reads the results and isn't part of the run. Th
 ### 3.1 Sources
 | Source | Format | Domains covered | Role |
 | --- | --- | --- | --- |
-| arXiv metadata (`cs.DB`, `cs.LG`, `cs.AI`, `cs.SE`, `cs.HC`) | Structured JSON | Data/AI, some DevOps, UX | Main volume source |
-| Stack Exchange dumps (datascience, devops, pm, ux sites) | Structured + text | All four | Volume + links to resources |
-| GitHub repos + READMEs | Semi-structured + markdown | Data/AI, DevOps, UX | Repos and tutorials |
+| arXiv metadata (the whole computer science set, `cs`) | Structured XML (OAI-PMH) | Data/AI, DevOps (`cs.SE`), UX (`cs.HC`) | Main volume source |
+| GitHub repos + READMEs | Semi-structured + markdown | All four (PM via the `product-management` topic) | Repos and tutorials |
 | Course syllabi PDFs (sampled per domain) | Unstructured | All four | Courses, bootcamps, programs |
 
 Exact row counts per source and domain still need checking before building.
@@ -285,7 +284,7 @@ done; it doesn't change the pipeline or the agent.
 ## 6. Risks
 | Risk | Mitigation |
 | --- | --- |
-| Too little PM and UX data | Stack Exchange pm and ux sites + sampled syllabi |
+| Too little PM data | GitHub `product-management` repos + sampled syllabi |
 | Inaccurate domain filtering | Rules first, AI fallback, accuracy test with a threshold |
 | AI extraction cost | Run extraction on sampled files only |
 | New to dbt and Snowflake | Build Data/AI + DevOps end to end first, then add PM and UX |

@@ -27,7 +27,8 @@ session; local runs use `~/.dbt/profiles.yml`.
 ├── README.md                  # product overview, setup, run instructions, attribution/license
 ├── .gitignore                 # excludes private notes and any credentials
 ├── docs/
-│   ├── proposal.md
+│   ├── proposal.md                # as submitted; not edited afterwards
+│   ├── decision_log.md            # decisions made after the proposal was submitted
 │   ├── high_level_design.md
 │   ├── technical_manual.md
 │   ├── user_manual.md
@@ -53,11 +54,9 @@ and raw table (one row per source record).
 | Object | Type | Contents | Key |
 | --- | --- | --- | --- |
 | `ARXIV_STAGE` | Stage | arXiv OAI-PMH response pages, gzipped XML, as harvested | — |
-| `STACKEXCHANGE_STAGE` | Stage | Stack Exchange dump files (`.7z`), one per site | — |
 | `GITHUB_STAGE` | Stage (directory) | GitHub search API pages and sampled README files | — |
 | `SYLLABUS_STAGE` | Stage (directory) | Sampled course syllabus PDFs | — |
 | `RAW_ARXIV` | Table | arXiv cs papers: title, abstract, authors, categories, license, dates | `arxiv_id` |
-| `RAW_STACKEXCHANGE` | Table | Questions and answers from datascience, devops, pm, ux, with attribution fields | `site`, `post_id` |
 | `RAW_GITHUB` | Table | Repo metadata: name, description, topics, license, stars, dates, URL | `repo_id` |
 | `RAW_LOAD_LOG` | Table | Progress of each load unit (e.g., one arXiv month): status, rows, timings, error | `source`, `load_unit` |
 | `raw_extracted_docs` | Table (planned) | AI-extracted fields per file + `file_path` + `confidence` | `file_path` |
@@ -76,7 +75,7 @@ existing rows and never adds a second copy.
 | Column | Description |
 | --- | --- |
 | `resource_id` | Surrogate key (hash of source + source ID) |
-| `source` | arxiv / stackexchange / github / syllabus |
+| `source` | arxiv / github / syllabus |
 | `source_record_id` | ID in the original source |
 | `title`, `url`, `description` | Basic metadata |
 | `cost_type`, `price` | free / paid, amount if paid |
@@ -178,7 +177,6 @@ The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
 SELECT COUNT(*) AS resource_records
 FROM (
     SELECT resource_id FROM stg_arxiv
-    UNION ALL SELECT resource_id FROM stg_stackexchange
     UNION ALL SELECT resource_id FROM stg_github
 );
 ```
@@ -197,6 +195,25 @@ Record the query and its result in the README.
 
 The two source tests on `RAW_ARXIV.arxiv_id` (`models/sources.yml`) run with a full
 `dbt build`; `--select stg_arxiv` selects only the model and its own tests.
+
+**Million-row count (2026-12-21), on the staging view**
+
+```sql
+-- Grain: one row per source resource record (deduplicated, before joins)
+SELECT
+    source,
+    COUNT(*)                    AS resource_records,
+    COUNT(DISTINCT resource_id) AS distinct_resource_ids
+FROM BOOTCAMP.LEARNINGPATH.STG_ARXIV
+GROUP BY source;
+```
+
+| source | resource_records | distinct_resource_ids |
+| --- | --- | --- |
+| arxiv | **1,080,381** | 1,080,381 |
+
+arXiv alone meets the 1,000,000-record requirement at the stated grain. GitHub is
+added to the union query above when its staging model is built.
 
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to
@@ -246,7 +263,7 @@ confirm the 1M target is reachable and that Snowflake can reach each download ro
   must split each topic into smaller queries (for example, by creation date).
 - PM is the smallest domain (about 31K records), coming mostly from Stack Exchange.
 - The network rule needed `oaipmh.arxiv.org` and regional archive.org servers
-  (`*.eu`, `*.ca`); see `docs/setup_external_access.md`.
+
 
 ### 4.5 arXiv loader
 Loads every paper in the arXiv computer science set (`cs`) into `RAW_ARXIV`. All

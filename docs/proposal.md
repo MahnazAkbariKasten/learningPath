@@ -1,5 +1,7 @@
 # learningPath — Capstone Proposal
 
+> As submitted. Changes after submission are recorded in [decision_log.md](decision_log.md).
+
 **Program:** Senior AI Analytics Engineering Boot Camp
 **Author:** Mana
 **Deadline:** January 4, 2027 (extended from December 27, 2026)
@@ -98,10 +100,10 @@ The architecture and component details are in
 ## 7. Technology
 | Area | Choice |
 | --- | --- |
-| Data platform | Snowflake (`BOOTCAMP.LEARNINGPATH`) |
+| Data platform | Snowflake (`BOOTCAMP.STUDENT_MANA`) |
 | Transformation and tests | dbt |
 | AI | Snowflake Cortex AI functions |
-| Agent | Python stored procedure in Snowflake, calling Cortex `AI_COMPLETE` |
+| Agent | Python (planned: stored procedure in Snowflake; final choice still open) |
 | Frontend | Streamlit in Snowflake |
 
 ## 8. Milestones

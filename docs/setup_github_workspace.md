@@ -114,12 +114,21 @@ __pycache__/
 target/
 dbt_packages/
 logs/
+
+# Snowsight workspace cache
+.snowflake/
 ```
 
 - `.gitignore` itself **is** committed (it shows as **A**, added), so the rules apply
   to every copy of the repository.
 - Rules are path patterns. If a file is moved, update its rule, or the file will be
   picked up again.
+- **Add `.snowflake/` before the first commit.** Snowsight keeps a workspace cache
+  there that stores copies of workspace files, including ignored ones such as the
+  private notes. Ignoring the notes alone does not keep their text out of the repo.
+- A rule only stops *new* files from being committed. A file that was committed
+  before the rule existed stays in the repository until it is deleted there (for
+  example on github.com: open the file → **…** → **Delete file**).
 
 ## 7. Add project files, commit, and push
 

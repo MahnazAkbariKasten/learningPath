@@ -1,0 +1,16 @@
+# sqlfluff settings for the learningPath dbt project.
+# sqlfluff is the SQL linter that flags style issues in the editor.
+
+[sqlfluff]
+dialect = snowflake
+
+# ST06 asks for plain columns before calculated ones in a SELECT. learningPath
+# models list keys first (for example md5(...) as resource_id), on purpose, so
+# every model reads the same way: keys, then descriptive fields, then dates,
+# then lineage.
+exclude_rules = ST06
+
+[sqlfluff:rules:references.keywords]
+# RF04 flags SQL keywords used as column names. These names are part of the
+# common resource schema and are not reserved words in Snowflake.
+ignore_words = url, source

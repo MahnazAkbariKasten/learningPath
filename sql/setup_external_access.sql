@@ -3,8 +3,8 @@
   learningPath | Setup: external access for source downloads
 ================================================================================
   Purpose : Allow learningPath procedures to call the source websites
-            (arXiv, Stack Exchange, GitHub). Snowflake code cannot reach the
-            internet unless a network rule and an integration allow it.
+            (arXiv, GitHub). Snowflake code cannot reach the internet unless
+            a network rule and an integration allow it.
   Run     : Once, after sql/setup_schema.sql. Re-run after changing the host list.
   Role    : ALL_USERS_ROLE (CREATE INTEGRATION on the account; owns the schema).
   Docs    : docs/setup_external_access.md
@@ -28,11 +28,6 @@ CREATE OR REPLACE NETWORK RULE BOOTCAMP.LEARNINGPATH.LEARNINGPATH_NET_RULE
     VALUE_LIST = (
         'export.arxiv.org:443',       -- arXiv search API
         'oaipmh.arxiv.org:443',       -- arXiv OAI-PMH metadata feed (full load)
-        'api.stackexchange.com:443',  -- Stack Exchange API: per-site totals
-        'archive.org:443',            -- Stack Exchange data dumps: download page
-        '*.us.archive.org:443',       -- archive.org redirects file downloads to
-        '*.eu.archive.org:443',       --   regional servers; a wildcard matches one
-        '*.ca.archive.org:443',       --   subdomain level, so each region is listed
         'api.github.com:443'          -- GitHub search API: repositories by topic
     )
     COMMENT    = 'learningPath: hosts allowed for source data downloads';

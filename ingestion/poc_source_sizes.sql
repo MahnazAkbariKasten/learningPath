@@ -1,4 +1,4 @@
-BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES/*
+/*
 ================================================================================
   learningPath | Row-count proof of concept (POC)
 ================================================================================
@@ -7,7 +7,7 @@ BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES/*
   Run     : After sql/setup_schema.sql and sql/setup_external_access.sql.
             Takes about 2 minutes (pauses respect the sources' rate limits).
   Role    : ALL_USERS_ROLE
-  Docs    : docs/technical_manual.md, section 4.3 (Million-row proof)
+  Docs    : docs/technical_manual.md, section 4.4 (Source-size proof of concept)
 
   Output  : One row per source item and metric:
               source | item | domain | metric | value | status
@@ -15,6 +15,12 @@ BOOTCAMP.LEARNINGPATH.POC_SOURCE_SIZES/*
 
   Note    : These are totals reported by the sources, not the deliverable.
             The 1M proof is the count taken in dbt staging after dedup.
+
+  History : Kept as run on 2026-12-20; its results are in the technical manual
+            4.4. Stack Exchange was removed from the MVP afterwards (see
+            docs/decision_log.md, 2026-12-21) and its hosts were removed from
+            the network rule, so a re-run now reports errors for the Stack
+            Exchange rows. The arXiv and GitHub rows are unaffected.
 ================================================================================
 */
 
