@@ -6,6 +6,34 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-22 — GitHub: topics and quality filter
+
+**Change:** GitHub repositories are loaded by topic, and only repositories with at
+least **10 stars** that are **not forks** and **not archived** are kept. The proposal
+named GitHub as a source but set no filter or topic list.
+
+| Domain | GitHub topics |
+| --- | --- |
+| Data/AI Engineering | `dbt`, `data-engineering`, `machine-learning`, `mlops` |
+| DevOps | `devops`, `kubernetes`, `terraform` |
+| Product Management | `product-management` |
+| UX Design | `ux`, `ux-design` |
+
+**Why**
+- Stars are a simple signal that other people found a repository useful; forks are
+  copies, and archived repositories are no longer maintained.
+- A count-only check before loading showed that a higher threshold would leave too
+  little for Product Management and UX (233 repositories each for `product-management`
+  and `ux-design` at 10 stars).
+
+**Result:** 41,299 unique repositories in `STG_GITHUB`, 0 duplicates; with arXiv,
+1,121,680 records (technical manual 4.3, 4.6).
+
+**Implemented in:** `ingestion/load_github.sql` (`GITHUB_TOPICS`, `MIN_STARS`),
+`dbt/models/staging/stg_github.sql`.
+
+---
+
 ## 2026-12-21 — Stack Exchange removed from the MVP
 
 **Change:** Stack Exchange (datascience, devops, pm, ux sites) is no longer a source.

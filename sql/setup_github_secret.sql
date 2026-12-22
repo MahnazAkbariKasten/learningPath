@@ -12,10 +12,12 @@
   Docs    : docs/setup_external_access.md
 
   !! Never commit the real token !!
-    1. Copy the statements below into a NEW, UNSAVED worksheet.
+    1. Copy the statements below into a NEW worksheet.
     2. Replace <paste token here> with the token, in that worksheet only.
-    3. Run, then close the worksheet without saving.
-    This file in the repo must always keep the placeholder.
+    3. Run, then DELETE that worksheet file. Snowsight saves new worksheets as
+       files in the workspace automatically, so closing it is not enough.
+    4. Before the next commit, check the Changes list for any new worksheet
+       file, and check that this file still shows the placeholder.
 
   Why a token: without one, GitHub allows 10 searches per minute and 60 other
   requests per hour; with one, 30 searches per minute and 5,000 requests per

@@ -52,3 +52,57 @@ models:
         description: "[loader] Stage path of the harvested page the row came from."
       - name: loaded_at
         description: "[loader] When the loader last wrote the row."
+
+  - name: stg_github
+    description: >
+      One row per GitHub repository (grain: one source record, deduplicated).
+      Renames raw columns to the common resource vocabulary and keeps lineage
+      back to the saved search page.
+    columns:
+      - name: resource_id
+        description: Stable key across all sources, md5 of 'github|' + repo id.
+        tests:
+          - unique
+          - not_null
+      - name: source
+        description: Always 'github'.
+        tests:
+          - accepted_values:
+              values: ["github"]
+      - name: source_record_id
+        description: GitHub numeric repository id, as text.
+        tests:
+          - unique
+          - not_null
+      - name: title
+        description: Repository full name, owner/repo.
+        tests:
+          - not_null
+      - name: description
+        description: Repository description; can be empty.
+      - name: url
+        description: Public repository page, https://github.com/<owner>/<repo>.
+        tests:
+          - not_null
+      - name: owner_login
+        description: Owner login (user or organization).
+      - name: topics
+        description: GitHub topics (array), e.g. ['dbt', 'data-engineering'].
+      - name: language
+        description: Main programming language, as detected by GitHub.
+      - name: license
+        description: SPDX license id, e.g. MIT; null or NOASSERTION when unknown.
+      - name: stars
+        description: "[source] Star count at load time."
+      - name: forks
+        description: "[source] Fork count at load time."
+      - name: published_date
+        description: "[source] When the repository was created."
+      - name: last_pushed_at
+        description: "[source] When code was last pushed."
+      - name: source_changed_date
+        description: "[source] When GitHub last changed the repository record."
+      - name: source_file
+        description: "[loader] Stage path of the saved search page the row came from."
+      - name: loaded_at
+        description: "[loader] When the loader last wrote the row."

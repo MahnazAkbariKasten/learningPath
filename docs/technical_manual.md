@@ -212,8 +212,43 @@ GROUP BY source;
 | --- | --- | --- |
 | arxiv | **1,080,381** | 1,080,381 |
 
-arXiv alone meets the 1,000,000-record requirement at the stated grain. GitHub is
-added to the union query above when its staging model is built.
+arXiv alone meets the 1,000,000-record requirement at the stated grain.
+
+**Staging build (2026-12-22): `dbt build --select stg_github`**
+
+| Step | Result |
+| --- | --- |
+| View `BOOTCAMP.LEARNINGPATH.STG_GITHUB` | Created |
+| `unique` and `not_null` on `resource_id` | PASS |
+| `unique` and `not_null` on `source_record_id` | PASS |
+| `not_null` on `title`, `url` | PASS |
+| `accepted_values` on `source` (`github`) | PASS |
+| Total | PASS=8, WARN=0, ERROR=0 (1 model, 7 tests, 3.0 s; dbt 1.9.4) |
+
+**Million-row count, all sources (2026-12-22)**
+
+```sql
+-- Grain: one row per source resource record (deduplicated, before joins)
+SELECT
+    source,
+    COUNT(*)                    AS resource_records,
+    COUNT(DISTINCT resource_id) AS distinct_resource_ids
+FROM (
+    SELECT resource_id, source FROM BOOTCAMP.LEARNINGPATH.STG_ARXIV
+    UNION ALL
+    SELECT resource_id, source FROM BOOTCAMP.LEARNINGPATH.STG_GITHUB
+)
+GROUP BY ROLLUP (source)
+ORDER BY source NULLS LAST;
+```
+
+| source | resource_records | distinct_resource_ids |
+| --- | --- | --- |
+| arxiv | 1,080,381 | 1,080,381 |
+| github | 41,299 | 41,299 |
+| **total** | **1,121,680** | 1,121,680 |
+
+`resource_id` is unique across sources, as designed (the source name is part of the key).
 
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to
@@ -358,6 +393,103 @@ records, because the whole `cs` set is loaded, not only the five POC categories.
 **To complete December 2026:** after the month ends, run
 `CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2026, 2026);`. Only December runs again;
 rows already loaded are updated, not duplicated.
+
+### 4.6 GitHub loader
+
+**Code:** `ingestion/load_github.sql` creates `LOAD_GITHUB(TOPIC, MIN_STARS, COUNT_ONLY)`;
+`ingestion/verify_github.sql` holds the read-only checks.
+
+**How it works**
+- Searches public repositories by topic, with a quality filter: at least `MIN_STARS`
+  stars, not a fork, not archived.
+- GitHub search returns at most 1,000 results per query, so each topic is split by
+  creation year (one load unit, e.g. `dbt/2021`), and each year into UTC time windows
+  that are halved until every window holds 1,000 or fewer. Windows can go below one day,
+  so busy days are loaded in full.
+- Each results page is saved, gzipped, to `@GITHUB_STAGE/search/<topic>/<year>/` for
+  lineage, then written to `RAW_GITHUB` with `MERGE` on `repo_id` (one row per repo,
+  even when it has several topics).
+- `RAW_LOAD_LOG` tracks each unit; `done` units are skipped on re-runs. The current year
+  is logged as `partial`, so a later run picks up new repositories.
+- The token is read from the secret `GITHUB_TOKEN`; it never appears in code or logs.
+- Runs with caller's rights, like `LOAD_ARXIV`, because it uses a temporary table.
+
+**Test run 1: count-only check (2026-12-22)** — `CALL LOAD_GITHUB(NULL, 10, TRUE);`
+Nothing written. Repositories matching the filter with stars >= 10:
+
+| Topic | Domain | Repositories |
+| --- | --- | --- |
+| dbt | Data/AI | 391 |
+| data-engineering | Data/AI | 1,011 |
+| machine-learning | Data/AI | 23,839 |
+| mlops | Data/AI | 974 |
+| devops | DevOps | 4,545 |
+| kubernetes | DevOps | 9,092 |
+| terraform | DevOps | 3,416 |
+| product-management | PM | 233 |
+| ux | UX | 665 |
+| ux-design | UX | 233 |
+| **Total (before removing repos shared by topics)** | | **44,399** |
+
+**Decision:** threshold kept at 10 stars; a higher one would leave PM and UX too thin.
+
+**Test run 2: load one topic (2026-12-22)** — `CALL LOAD_GITHUB('product-management', 10, FALSE);`
+Took about 2.5 minutes. Then the checks in `ingestion/verify_github.sql`:
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Rows in `RAW_GITHUB` | 233 (count-only total) | 233 |
+| Distinct `repo_id` | = rows | 233 |
+| Rows without URL / creation date | 0 | 0 / 0 |
+| Fewest stars | >= 10 | 10 |
+| Forks / archived | 0 | 0 / 0 |
+| Rows tagged `product-management` | 233 | 233 |
+| Load units | 18 `done` (2008–2025), 1 `partial` (2026) | 18 `done`, 1 `partial` |
+| Pages saved to the stage (`LIST`) | = pages logged | 15 = 15 |
+
+Two rows have no description; that is allowed in raw data and handled later in dbt.
+
+**Note:** the stage's directory table is not refreshed automatically, so
+`DIRECTORY(@GITHUB_STAGE)` showed 0 files; `LIST @GITHUB_STAGE` shows them. For the
+current year the file name ends at the run time, so a re-run of 2026 adds new files
+next to the old ones instead of replacing them; `RAW_GITHUB` is unaffected (MERGE).
+
+**Test run 3: full load, all topics (2026-12-22)** — one `CALL` per topic, as listed at
+the end of `ingestion/load_github.sql`. Ran 09:57–11:26 (Pacific); `machine-learning`
+alone took 32 minutes. Long calls outlast the tool connection, so progress was read from
+`RAW_LOAD_LOG`, as for arXiv.
+
+| Topic | Count-only | Loaded |
+| --- | --- | --- |
+| dbt | 391 | 391 |
+| data-engineering | 1,011 | 1,011 |
+| machine-learning | 23,839 | 23,839 |
+| mlops | 974 | 974 |
+| devops | 4,545 | 4,545 |
+| kubernetes | 9,092 | 9,091 |
+| terraform | 3,416 | 3,416 |
+| product-management | 233 | 233 |
+| ux | 665 | 665 |
+| ux-design | 233 | 233 |
+
+Kubernetes differs by one repository; a repo most likely changed (stars, archived)
+between the count and the load. Windows over 1,000 were split as designed (e.g.
+`devops/2026`, 1,046 repos).
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Rows / distinct `repo_id` | equal | 41,299 / 41,299 |
+| Rows without URL | 0 | 0 |
+| Fewest stars | >= 10 | 10 |
+| Forks / archived | 0 | 0 / 0 |
+| Load units | 180 `done`, 10 `partial` (2026) | 180 `done`, 10 `partial` |
+| Pages logged | — | 558 |
+
+41,299 unique repositories from 44,398 topic matches: about 3,100 repos carry more than
+one loaded topic and are stored once. 563 have no description (kept in raw, handled in dbt).
+
+**To complete 2026:** after the year ends, re-run each topic's `CALL`; only the `partial`
+2026 units run again.
 
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.

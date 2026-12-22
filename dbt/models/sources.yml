@@ -20,3 +20,15 @@ sources:
             tests:
               - unique
               - not_null
+      - name: raw_github
+        identifier: RAW_GITHUB
+        description: >
+          Public GitHub repositories for the learningPath topics (stars >= 10,
+          no forks, not archived), one row per repository.
+          Loaded by ingestion/load_github.sql with MERGE on repo_id.
+        columns:
+          - name: repo_id
+            description: GitHub numeric repository id.
+            tests:
+              - unique
+              - not_null

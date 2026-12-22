@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS RAW_LOAD_LOG (
     source        STRING        NOT NULL,  -- 'arxiv', 'github'
     load_unit     STRING        NOT NULL,  -- the slice loaded, per source:
                                            --   arxiv: month 'yyyy-mm', e.g. '2015-03'
+                                           --   github: topic and creation year, e.g. 'dbt/2021'
     load_id       STRING        NOT NULL,  -- run that last processed this unit
     status        STRING        NOT NULL,  -- 'running', 'done', 'partial' (period not over yet;
                                            --   loaded so far, re-run later), 'failed'
@@ -123,7 +124,7 @@ CREATE TABLE IF NOT EXISTS RAW_LOAD_LOG (
     files_written NUMBER,                  -- files saved to the source stage
     started_at    TIMESTAMP_LTZ,           -- when the last run of this unit started
     finished_at   TIMESTAMP_LTZ,           -- when it ended ('done' or 'failed')
-    message       STRING,                  -- error text when status = 'failed'
+    message       STRING,                  -- error text when 'failed', or a note (e.g. 'partial')
     CONSTRAINT pk_raw_load_log PRIMARY KEY (source, load_unit)
 )
 COMMENT = 'learningPath: progress of each source load, used to resume safely';
