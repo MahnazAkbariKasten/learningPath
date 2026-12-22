@@ -1,0 +1,16 @@
+# The dbt_projects_profiles.yml works the same way as profiles.yml, but is specifically for dbt Projects on Snowflake.
+# This allows your team to work seamlessly between local setups (~/.dbt/profiles.yml) and dbt Projects.
+# You can rename this file to profiles.yml if you only work in Snowflake.
+
+learningpath:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "not needed" # runs under the current Snowflake session
+      user: "not needed" # runs as the current user
+      role: ALL_USERS_ROLE
+      warehouse: COMPUTE_WH
+      database: BOOTCAMP
+      schema: LEARNINGPATH # models are built next to the raw tables
+      threads: 8

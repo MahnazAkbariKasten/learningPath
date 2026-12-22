@@ -1,0 +1,22 @@
+# Raw source tables, written by the loader procedures in ingestion/.
+# Created by sql/setup_raw.sql; see docs/technical_manual.md 3.1.
+
+version: 2
+
+sources:
+  - name: raw
+    description: Raw source records, one table per source, as loaded.
+    database: BOOTCAMP
+    schema: LEARNINGPATH
+    tables:
+      - name: raw_arxiv
+        identifier: RAW_ARXIV
+        description: >
+          arXiv computer science papers (OAI-PMH set cs), one row per paper.
+          Loaded by ingestion/load_arxiv.sql with MERGE on arxiv_id.
+        columns:
+          - name: arxiv_id
+            description: arXiv identifier, e.g. 2101.00001.
+            tests:
+              - unique
+              - not_null

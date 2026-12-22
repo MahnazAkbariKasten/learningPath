@@ -47,13 +47,30 @@ session; local runs use `~/.dbt/profiles.yml`.
 ## 3. Data model
 
 ### 3.1 Raw layer
-| Object | Contents |
-| --- | --- |
-| `raw_arxiv` | arXiv metadata records (id, title, abstract, categories, dates) |
-| `raw_stackexchange` | Posts from the datascience, devops, pm, and ux sites |
-| `raw_github` | Repo metadata (name, topics, stars, license, URL) |
-| `@docs_stage` | Syllabus PDFs and README files |
-| `raw_extracted_docs` | AI-extracted fields per file + `file_path` + `confidence` |
+Created by `sql/setup_raw.sql`. Each source has its own stage (original files)
+and raw table (one row per source record).
+
+| Object | Type | Contents | Key |
+| --- | --- | --- | --- |
+| `ARXIV_STAGE` | Stage | arXiv OAI-PMH response pages, gzipped XML, as harvested | — |
+| `STACKEXCHANGE_STAGE` | Stage | Stack Exchange dump files (`.7z`), one per site | — |
+| `GITHUB_STAGE` | Stage (directory) | GitHub search API pages and sampled README files | — |
+| `SYLLABUS_STAGE` | Stage (directory) | Sampled course syllabus PDFs | — |
+| `RAW_ARXIV` | Table | arXiv cs papers: title, abstract, authors, categories, license, dates | `arxiv_id` |
+| `RAW_STACKEXCHANGE` | Table | Questions and answers from datascience, devops, pm, ux, with attribution fields | `site`, `post_id` |
+| `RAW_GITHUB` | Table | Repo metadata: name, description, topics, license, stars, dates, URL | `repo_id` |
+| `RAW_LOAD_LOG` | Table | Progress of each load unit (e.g., one arXiv month): status, rows, timings, error | `source`, `load_unit` |
+| `raw_extracted_docs` | Table (planned) | AI-extracted fields per file + `file_path` + `confidence` | `file_path` |
+
+Every raw table also has:
+- `record` (VARIANT): the full original record
+- `source_file`: the stage path it came from
+- `load_id` and `loaded_at`: the load run that last wrote the row
+
+**No duplicates:** loaders write with `MERGE` on the key, so a re-run updates
+existing rows and never adds a second copy.
+
+**Resumable loads:** loaders skip load units marked `done` in `RAW_LOAD_LOG`.
 
 ### 3.2 Common resource schema (`int_resources_unified`)
 | Column | Description |
@@ -133,12 +150,21 @@ a `default` row).
 ## 4. Pipeline
 
 ### 4.1 One-time setup
-1. Run `sql/setup.sql` to create the stages, raw tables, and agent tables.
-2. Install dbt dependencies: `dbt deps`.
-3. Load the seed: `dbt seed`.
+Run these scripts once, in this order. Each is safe to re-run.
+
+1. `sql/setup_schema.sql`: creates the project schema `BOOTCAMP.LEARNINGPATH`.
+2. `sql/setup_external_access.sql`: allows downloads from the source websites
+   (see `docs/setup_external_access.md`).
+3. `sql/setup_raw.sql`: creates the per-source stages, the raw tables, and the
+   load log (see 3.1).
+4. Agent tables: script to be added with the Curator agent.
+5. Install dbt dependencies: `dbt deps`.
+6. Load the seeds: `dbt seed`.
 
 ### 4.2 Run order
-1. **Ingest**: run the loaders in `ingestion/` to upload files and `COPY INTO` the raw tables.
+1. **Ingest**: call the loader procedures in `ingestion/` (e.g., `LOAD_ARXIV`); each
+   saves the original files to its source's stage and `MERGE`s records into its raw
+   table. Check each load with its `verify_*.sql` script.
 2. **Extract**: run the extraction SQL to fill `raw_extracted_docs`.
 3. **Transform + test**: `dbt build` (runs models, seeds, and tests in dependency order).
 4. **Agent**: `CALL run_curator_agent();`
@@ -207,6 +233,100 @@ confirm the 1M target is reachable and that Snowflake can reach each download ro
 - PM is the smallest domain (about 31K records), coming mostly from Stack Exchange.
 - The network rule needed `oaipmh.arxiv.org` and regional archive.org servers
   (`*.eu`, `*.ca`); see `docs/setup_external_access.md`.
+
+### 4.5 arXiv loader
+Loads every paper in the arXiv computer science set (`cs`) into `RAW_ARXIV`. All
+cs papers are kept, not only the five POC categories; dbt assigns domains later.
+
+- **Code:** `ingestion/load_arxiv.sql`, procedure
+  `BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(from_year, to_year)`.
+- **Checks:** `ingestion/verify_arxiv.sql` (read-only).
+- **Source:** arXiv OAI-PMH feed, `https://oaipmh.arxiv.org/oai`.
+
+**How it works**
+1. Harvests one **month** at a time, by record datestamp (the date arXiv last
+   changed the record). Each record has one datestamp, so months never overlap.
+2. Saves each response page, gzipped, to
+   `@ARXIV_STAGE/oai/<yyyy-mm>/page_<nnnn>.xml.gz`. The same name is reused on
+   re-runs, so files are replaced, not duplicated.
+3. `MERGE`s records into `RAW_ARXIV` on `arxiv_id`. A paper is only updated by a
+   record with the same or a newer datestamp.
+4. Writes one row per month to `RAW_LOAD_LOG` (`running` → `done` or `failed`).
+   Months marked `done` are skipped on later calls.
+5. Pauses 3 seconds between requests and honors arXiv's HTTP 503 "Retry-After".
+
+**Run**
+```sql
+CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2000, 2012);
+CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2013, 2018);
+CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2019, 2022);
+CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2023, 2026);
+```
+**Resume:** if a call stops or a month shows `failed`, run the same call again.
+
+**Caller's rights:** the procedure is defined with `EXECUTE AS CALLER`. It
+stages each batch in a temporary table before the `MERGE`, and owner's-rights
+procedures may not create temporary tables. The first test failed for this reason
+(`Unsupported statement type 'temporary TABLE'`); no rows were written, and the
+re-run after the fix loaded cleanly.
+
+**Test run (2026-12-21): `LOAD_ARXIV(2010, 2010)`**
+
+| Check | Result |
+| --- | --- |
+| Months | 12 of 12 `done`, 1 page each |
+| Rows / distinct `arxiv_id` | 5,653 / 5,653 (0 duplicates) |
+| Rows without a title | 0 |
+| Datestamps | 2010-01-01 to 2010-12-30 |
+
+A year by datestamp holds far fewer papers than were submitted that year. The
+likely reason is that many older papers were changed later and carry a later
+datestamp. The full harvest is consistent with this: most rows carry datestamps
+from 2019 onward.
+
+**Full harvest (2026-12-21)**
+
+Run order: `LOAD_ARXIV(2000, 2012)`, `(2013, 2018)`, then one call per year for
+2019–2026. Larger years take about 10 minutes each, so single-year calls keep
+each call short; a call that outlasts the client connection still completes in
+Snowflake, and its progress can be checked in `RAW_LOAD_LOG`.
+
+| Check | Result |
+| --- | --- |
+| Rows in `RAW_ARXIV` | **1,080,381** |
+| Distinct `arxiv_id` | 1,080,381 (0 duplicates) |
+| Rows without a title | 0 |
+| Datestamps | 2005-10-03 to 2026-12-21 |
+| Months `done` | 323 (2000-01 to 2026-11; months before 2005-10 hold 0 rows) |
+| Months `partial` | 1 (2026-12, loaded up to 2026-12-21) |
+| Pages saved to `ARXIV_STAGE` | 969 (largest month: 2026-06, 35 pages) |
+
+Log rows merged total 1,080,382, one more than the table: one paper in the
+December run was already loaded and was updated with its newer datestamp.
+
+**Compared with the source-size POC (4.4)**
+
+| Category | Loaded | POC |
+| --- | --- | --- |
+| cs.LG | 306,332 | 306,246 |
+| cs.AI | 220,009 | 220,372 |
+| cs.HC | 34,847 | 34,908 |
+| cs.SE | 31,943 | 32,063 |
+| cs.DB | 12,852 | 13,041 |
+
+Each category is within 1.5% of the POC count. arXiv alone exceeds 1,000,000 source
+records, because the whole `cs` set is loaded, not only the five POC categories.
+
+**Issues found during the harvest, and fixes**
+
+| Issue | Cause | Fix |
+| --- | --- | --- |
+| Months before 2005-10 failed | The feed rejects dates before its first datestamp ("start date too early") | Treated as an empty month: `done`, 0 rows |
+| 2026-12 failed | The feed rejects an `until` date in the future ("until date too late") | The current month is loaded up to today and logged as `partial`; it is not skipped, so a later run completes it |
+
+**To complete December 2026:** after the month ends, run
+`CALL BOOTCAMP.LEARNINGPATH.LOAD_ARXIV(2026, 2026);`. Only December runs again;
+rows already loaded are updated, not duplicated.
 
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.

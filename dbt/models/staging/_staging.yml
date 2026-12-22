@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: stg_arxiv
+    description: >
+      One row per arXiv paper (grain: one source record, deduplicated).
+      Renames raw columns to the common resource vocabulary and keeps lineage
+      back to the harvested file.
+    columns:
+      - name: resource_id
+        description: Stable key across all sources, md5 of 'arxiv|' + arXiv id.
+        tests:
+          - unique
+          - not_null
+      - name: source
+        description: Always 'arxiv'.
+        tests:
+          - accepted_values:
+              values: ["arxiv"]
+      - name: source_record_id
+        description: The arXiv identifier.
+        tests:
+          - unique
+          - not_null
+      - name: title
+        description: Paper title.
+        tests:
+          - not_null
+      - name: description
+        description: Paper abstract.
+      - name: url
+        description: Public abstract page, https://arxiv.org/abs/<id>.
+        tests:
+          - not_null
+      - name: authors
+        description: Author names, comma separated.
+      - name: categories
+        description: arXiv subject categories (array), e.g. ['cs.LG', 'stat.ML'].
+      - name: primary_category
+        description: First listed category.
+      - name: license
+        description: License URL chosen by the authors, when given.
+      - name: doi
+        description: DOI of the published (journal) version, when given.
+      - name: published_date
+        description: "[source] Date version 1 was submitted to arXiv."
+      - name: revised_date
+        description: "[source] Date of the latest revision; null if never revised."
+      - name: source_changed_date
+        description: "[source] Date arXiv last changed the record (OAI datestamp)."
+      - name: source_file
+        description: "[loader] Stage path of the harvested page the row came from."
+      - name: loaded_at
+        description: "[loader] When the loader last wrote the row."

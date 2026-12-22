@@ -1,0 +1,27 @@
+# learningPath dbt project
+#
+# Transforms the raw source tables in BOOTCAMP.LEARNINGPATH into the
+# learningPath catalog:
+#   staging       one model per source; rename, clean, deduplicate
+#   intermediate  common resource schema and domain classification (planned)
+#   marts         catalog and quarantine tables read by the agent (planned)
+#
+# Docs: docs/technical_manual.md, sections 3 (Data model) and 5 (Data quality)
+
+name: learningpath
+version: "1.0.0"
+profile: learningpath
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  learningpath:
+    staging:
+      # Views: always reflect the latest raw data and cost no storage.
+      +materialized: view

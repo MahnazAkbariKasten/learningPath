@@ -41,15 +41,17 @@ find and compare resources by the criteria that matter to them.
 
 ```
 SOURCES
-  arXiv (JSON) | Stack Exchange | GitHub + READMEs | Syllabi (PDF)
+  arXiv (OAI-PMH XML) | Stack Exchange | GitHub + READMEs | Syllabi (PDF)
         |
         v
-[1] INGESTION  (Python loaders)
-    files -> Snowflake stage -> COPY INTO raw tables
+[1] INGESTION  (Python loader procedures)
+    download -> stage per source (original files)
+             -> MERGE into raw tables (no duplicates)
         |
         v
 [2] RAW LAYER  (Snowflake)
-    raw_arxiv, raw_stackexchange, raw_github, @docs_stage
+    RAW_ARXIV, RAW_STACKEXCHANGE, RAW_GITHUB, RAW_LOAD_LOG
+    one stage per source: ARXIV_, STACKEXCHANGE_, GITHUB_, SYLLABUS_STAGE
         |
         +--> [3] AI EXTRACTION (Cortex)
         |        PDF/README -> topic, level, hours, cost,
@@ -102,9 +104,11 @@ Exact row counts per source and domain still need checking before building.
 > 1,000,000 source records and at least one unstructured format).
 
 ### 3.2 Ingestion
-Python loaders download each source and load it into a Snowflake stage. Structured
-files are loaded with `COPY INTO` raw tables. PDFs and READMEs stay as files on
-`@docs_stage`.
+Python loaders, running as Snowflake procedures, download each source. The original
+files are kept on a stage per source (for example `ARXIV_STAGE`), and the records
+are written to that source's raw table with `MERGE` on the source key, so re-runs
+never create duplicates. PDFs and READMEs stay as files on `SYLLABUS_STAGE` and
+`GITHUB_STAGE` for AI extraction.
 
 ### 3.3 AI extraction (variety)
 Cortex AI functions read each document and return topic, level, prerequisites,
@@ -169,8 +173,8 @@ metadata, domain confidence, source), and takes one action:
 | `REJECT` | Insert into `catalog_rejected` with a reason |
 
 Every decision is written to `agent_action_log` with the evidence, decision, action,
-outcome, and timestamp. Planned implementation: a Python stored procedure in
-Snowflake that calls Cortex `AI_COMPLETE`, run right after `dbt build`. Moving the
+outcome, and timestamp. Implementation: a Python stored procedure in Snowflake
+that calls Cortex `AI_COMPLETE`, run right after `dbt build`. Moving the
 logic to an external Python script later wouldn't change any tables.
 
 #### Decision flow
@@ -275,7 +279,7 @@ done; it doesn't change the pipeline or the agent.
 | Rules first, AI as fallback for classification | Cheaper, easier to explain, AI only for hard cases |
 | Labeled sample + accuracy test | Measurable proof that resources land in the right category |
 | Two-level quality gate | A bad record is quarantined without stopping the pipeline; only catalog-level failures stop the agent |
-| Agent runs inside Snowflake (planned, not final) | No credentials or extra infrastructure for a first build; external Python is still an option |
+| Agent runs inside Snowflake (decided 2026-12-20) | No credentials or extra infrastructure; Python procedures with external access are proven to work in this account |
 | Streamlit in Snowflake | Lowest-effort frontend; can be shared with test users in the same account |
 
 ## 6. Risks

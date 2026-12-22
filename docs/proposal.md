@@ -101,7 +101,7 @@ The architecture and component details are in
 | Data platform | Snowflake (`BOOTCAMP.LEARNINGPATH`) |
 | Transformation and tests | dbt |
 | AI | Snowflake Cortex AI functions |
-| Agent | Python (planned: stored procedure in Snowflake; final choice still open) |
+| Agent | Python stored procedure in Snowflake, calling Cortex `AI_COMPLETE` |
 | Frontend | Streamlit in Snowflake |
 
 ## 8. Milestones
