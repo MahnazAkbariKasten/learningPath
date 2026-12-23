@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS RAW_LOAD_LOG (
     load_unit     STRING        NOT NULL,  -- the slice loaded, per source:
                                            --   arxiv: month 'yyyy-mm', e.g. '2015-03'
                                            --   github: topic and creation year, e.g. 'dbt/2021'
+                                           --   github READMEs: 'readme/<domain>', e.g. 'readme/pm'
     load_id       STRING        NOT NULL,  -- run that last processed this unit
     status        STRING        NOT NULL,  -- 'running', 'done', 'partial' (period not over yet;
                                            --   loaded so far, re-run later), 'failed'

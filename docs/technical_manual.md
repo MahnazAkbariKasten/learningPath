@@ -491,6 +491,48 @@ one loaded topic and are stored once. 563 have no description (kept in raw, hand
 **To complete 2026:** after the year ends, re-run each topic's `CALL`; only the `partial`
 2026 units run again.
 
+### 4.7 GitHub README loader
+
+**Code:** `ingestion/load_github_readmes.sql` creates `LOAD_GITHUB_READMES(PER_DOMAIN)`;
+`ingestion/verify_github_readmes.sql` holds the read-only checks.
+
+**How it works**
+- Picks a fixed sample from `RAW_GITHUB`: each repo is assigned to one domain from its
+  topics (a repo in several domains goes to the smallest: PM, then UX, DevOps, Data/AI),
+  and within a domain the first `PER_DOMAIN` repos by `HASH(repo_id)` are taken. That is
+  random-like, the same on every run, and not biased towards popular repos.
+- Fetches each README as raw text from GitHub's README endpoint and saves it,
+  uncompressed, to `@GITHUB_STAGE/readme/<domain>/<repo_id>.md`. The `repo_id` in the
+  file name links the file to `RAW_GITHUB` (lineage).
+- Files already on the stage are not fetched again, so a re-run, or a larger sample
+  after a test, only fetches what is missing.
+- `RAW_LOAD_LOG` gets one row per domain (`readme/pm`, `readme/ux`, `readme/devops`,
+  `readme/data_ai`): READMEs fetched in the last run (`rows_merged`), files on the stage
+  (`files_written`), and the number of repos without a README.
+
+Repos available per domain (one domain per repo): data_ai 25,035; devops 15,210;
+pm 233; ux 821.
+
+**Test run 1 (2026-12-22)** — `CALL LOAD_GITHUB_READMES(5);`
+All four domains `done`; 5 READMEs fetched per domain, 0 without README.
+
+**Test run 2: full sample (2026-12-22)** — `CALL LOAD_GITHUB_READMES(200);` (about 6 minutes)
+
+| Domain | Sampled | Fetched | Already saved (test) | No README | Files on stage | Files logged |
+| --- | --- | --- | --- | --- | --- | --- |
+| pm | 200 | 193 | 5 | 2 | 198 | 198 |
+| ux | 200 | 195 | 5 | 0 | 200 | 200 |
+| devops | 200 | 194 | 5 | 1 | 199 | 199 |
+| data_ai | 200 | 195 | 5 | 0 | 200 | 200 |
+| **Total** | 800 | 777 | 20 | 3 | **797** | 797 |
+
+Every file name matches a `repo_id` in `RAW_GITHUB` (0 files without a repo). The test
+files were reused, as designed.
+
+**Notes for extraction:** README sizes range from 11 bytes to 512,000 bytes (average
+8–17 KB per domain). Very short READMEs have little to extract and are expected to be
+quarantined or sent to review by the confidence rules (5.3).
+
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.
 
