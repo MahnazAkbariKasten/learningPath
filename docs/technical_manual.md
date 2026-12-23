@@ -35,6 +35,7 @@ session; local runs use `~/.dbt/profiles.yml`.
 │   ├── setup_github_workspace.md  # one-time setup: GitHub repo + Git-connected workspace
 │   └── setup_external_access.md   # one-time setup: outbound access for downloads
 ├── ingestion/                 # loaders, one per source; poc_source_sizes.sql (row-count POC)
+├── extraction/                # Cortex extraction from READMEs and syllabus PDFs
 ├── sql/                       # setup DDL: setup_external_access.sql, stages, raw tables, agent tables
 ├── dbt/
 │   ├── dbt_project.yml
@@ -59,7 +60,7 @@ and raw table (one row per source record).
 | `RAW_ARXIV` | Table | arXiv cs papers: title, abstract, authors, categories, license, dates | `arxiv_id` |
 | `RAW_GITHUB` | Table | Repo metadata: name, description, topics, license, stars, dates, URL | `repo_id` |
 | `RAW_LOAD_LOG` | Table | Progress of each load unit (e.g., one arXiv month): status, rows, timings, error | `source`, `load_unit` |
-| `raw_extracted_docs` | Table (planned) | AI-extracted fields per file + `file_path` + `confidence` | `file_path` |
+| `RAW_EXTRACTED_DOCS` | Table | Cortex answers per README / syllabus file: `extracted` (AI_EXTRACT + scores), `level_result` (AI_COMPLETE), `source_record_id` (see 4.8) | `file_path` |
 
 Every raw table also has:
 - `record` (VARIANT): the full original record
@@ -532,6 +533,69 @@ files were reused, as designed.
 **Notes for extraction:** README sizes range from 11 bytes to 512,000 bytes (average
 8–17 KB per domain). Very short READMEs have little to extract and are expected to be
 quarantined or sent to review by the confidence rules (5.3).
+
+### 4.8 Extraction (Cortex AI)
+
+**Code:** `extraction/extract_docs.sql` creates the table `RAW_EXTRACTED_DOCS` and the
+procedure `EXTRACT_DOCS(SOURCE_NAME, MAX_FILES)`; `extraction/verify_extracted_docs.sql`
+holds the read-only checks.
+
+**How it works**
+- `SOURCE_NAME` is `github` (READMEs on `GITHUB_STAGE`) or `syllabus` (PDFs on
+  `SYLLABUS_STAGE`). Only that source's stage is refreshed and listed; files already in
+  `RAW_EXTRACTED_DOCS` are skipped, so a re-run only processes new files.
+- **`AI_EXTRACT`** reads each file and answers five questions, with a 0–1 score per
+  field (`scores => TRUE`): `cost_type`, `price`, `est_hours`, `format`, `prerequisites`.
+  The hours question multiplies weekly hours by weeks and uses the middle of a range.
+- **`AI_COMPLETE`** (`claude-haiku-5-5`, temperature 0) reads the same file and returns
+  the **level** in a fixed JSON shape (`level`, `confidence`, `reason`), using the level
+  definitions in 3.5; if several levels apply, the lowest is chosen.
+- Answers are stored as returned (`extracted`, `level_result`); cleaning into numbers and
+  allowed values is done in dbt, so the original answer is kept as evidence.
+- **Ids:** a README's id is the `repo_id` in its file name. A syllabus PDF has no id from
+  its source, so its file name is the id: one file per course, name kept unchanged.
+
+**Why level uses `AI_COMPLETE`:** `AI_EXTRACT` reads facts written in a file; level is a
+judgment. In test run 1 its level scores were 0.27–0.57, so every answer would have been
+quarantined or sent to review. `AI_CLASSIFY` was considered, but it returns no score and
+its document input does not accept `.md` files.
+
+**Test run 1 (2026-12-23)** — `CALL EXTRACT_DOCS('github', 10);` with level in
+`AI_EXTRACT`. 10 files, 0 errors. `format` (9 repo, 1 text; scores 0.73–0.96) and
+`prerequisites` were usable; `price` and `est_hours` were empty (READMEs don't state
+them); level scores 0.27–0.57. The 10 rows were deleted and level moved to `AI_COMPLETE`.
+
+**Test run 2 (2026-12-23)** — same 10 files with the `AI_COMPLETE` level step. 0 errors.
+8 beginner, 2 intermediate; confidence 0.55–0.72 (mostly 0.60). Accepted: each source is
+expected to lean towards one or two levels (GitHub READMEs start with setup steps;
+arXiv papers, which explain what happens under the hood, lean towards pro).
+
+**Full run (2026-12-23)** — `EXTRACT_DOCS('github', 200)` twice, then `('github', 400)`.
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Files extracted / distinct | 797 / 797 | 797 / 797 |
+| `AI_EXTRACT` errors | 0 | 0 |
+| Level answers missing | 0 | 0 |
+| Level | — | beginner 737, intermediate 59, advanced 1, pro 0 (avg confidence 0.66) |
+| `format` | mostly repo | repo 760, text 24, course 9, program 3, none 1 |
+| `cost_type` | mostly free | free 780, none 15, paid 2 |
+| `est_hours` stated | few | 4 of 797 |
+
+`AI_EXTRACT` scores per field, in the 5.3 bands:
+
+| Field | < 0.55 | 0.55–0.80 | ≥ 0.80 | Average |
+| --- | --- | --- | --- | --- |
+| cost_type | 35 | 565 | 197 | 0.72 |
+| est_hours | 10 | 75 | 712 | 0.87 |
+| format | 52 | 113 | 632 | 0.85 |
+| prerequisites | 399 | 364 | 34 | 0.53 |
+| price | 1 | 151 | 645 | 0.85 |
+
+**For the quarantine rules (Dec 24):** applying the 5.3 bands to every field would send
+most repos to review or quarantine: `prerequisites` and `cost_type` score low mainly
+because READMEs rarely state them, not because the answers are wrong. The level
+confidence clusters around 0.6, so it is recorded but not used for routing.
 
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.
