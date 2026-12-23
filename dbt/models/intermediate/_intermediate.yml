@@ -1,0 +1,75 @@
+version: 2
+
+models:
+  - name: int_resources_unified
+    description: >
+      One row per learning resource from every source, in the common resource
+      schema (technical manual 3.2). arXiv and un-sampled GitHub repos get
+      their fields from source rules; sampled READMEs from Cortex extraction.
+    columns:
+      - name: resource_id
+        description: Stable key across all sources, md5 of '<source>|' + source id.
+        tests:
+          - unique
+          - not_null
+      - name: source
+        description: arxiv or github (syllabus added later).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["arxiv", "github", "syllabus"]
+      - name: source_record_id
+        description: Id in the original source.
+        tests:
+          - not_null
+      - name: title
+        description: Paper title or repository full name.
+        tests:
+          - not_null
+      - name: url
+        description: Public page of the resource.
+        tests:
+          - not_null
+      - name: description
+        description: Abstract or repository description.
+      - name: cost_type
+        description: free or paid.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["free", "paid"]
+      - name: price
+        description: Price in US dollars when paid and stated.
+      - name: est_hours
+        description: Estimated hours to complete, when stated (not for repos or papers).
+      - name: length_type
+        description: bite / short / long / extended / path, from est_hours (3.5).
+        tests:
+          - accepted_values:
+              values: ["bite", "short", "long", "extended", "path"]
+      - name: format
+        description: text / repo / course / program.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["text", "repo", "course", "program"]
+      - name: level
+        description: >
+          beginner / intermediate / advanced / pro. arXiv: 'pro' by source rule;
+          GitHub: from the README when sampled, else empty.
+        tests:
+          - accepted_values:
+              values: ["beginner", "intermediate", "advanced", "pro"]
+      - name: prerequisites
+        description: Expected prior knowledge, when stated.
+      - name: field_method
+        description: source_rule or ai — where cost, format and level came from.
+        tests:
+          - accepted_values:
+              values: ["source_rule", "ai"]
+      - name: source_file_path
+        description: Lineage to the original file (harvest page, search page, or README).
+        tests:
+          - not_null
+      - name: loaded_at
+        description: "[loader] When the loader last wrote the source row (last refreshed)."

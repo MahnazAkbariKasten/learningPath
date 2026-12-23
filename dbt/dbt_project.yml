@@ -3,7 +3,7 @@
 # Transforms the raw source tables in BOOTCAMP.LEARNINGPATH into the
 # learningPath catalog:
 #   staging       one model per source; rename, clean, deduplicate
-#   intermediate  common resource schema and domain classification (planned)
+#   intermediate  common resource schema and domain classification
 #   marts         catalog and quarantine tables read by the agent (planned)
 #
 # Docs: docs/technical_manual.md, sections 3 (Data model) and 5 (Data quality)
@@ -25,3 +25,7 @@ models:
     staging:
       # Views: always reflect the latest raw data and cost no storage.
       +materialized: view
+    intermediate:
+      # Tables: over a million rows, read by several later models, so they are
+      # computed once per build instead of on every query.
+      +materialized: table

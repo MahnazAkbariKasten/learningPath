@@ -6,6 +6,33 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-23 — Extraction approach and source rules
+
+**Change**
+- READMEs (and, later, syllabus PDFs) are read with Cortex `AI_EXTRACT` for cost, price,
+  hours, format and prerequisites, each with a confidence score. **Level** comes from
+  Cortex `AI_COMPLETE` instead, because it is a judgment rather than a fact in the file.
+- Where nothing is extracted, **source rules** fill the fields: arXiv papers are free,
+  `text`, level `pro`; GitHub repos are free, `repo`, with no level unless their README
+  was sampled. Repos and papers have no hours.
+
+**Why**
+- In the first test, `AI_EXTRACT`'s level scores were 0.27–0.57, so every level would
+  have gone to quarantine or review. `AI_CLASSIFY` returns no score and does not accept
+  `.md` files.
+- Each source is expected to lean towards one or two levels: READMEs start with setup
+  steps (mostly beginner); papers explain what happens under the hood (pro).
+- The level confidence from `AI_COMPLETE` clusters around 0.6, so it is recorded but not
+  used for routing.
+
+**Result:** 797 READMEs extracted, 0 errors; `INT_RESOURCES_UNIFIED` has 1,121,680 rows,
+PASS=22 (technical manual 3.2, 4.3, 4.8).
+
+**Implemented in:** `extraction/extract_docs.sql`, `dbt/models/staging/stg_extracted_docs.sql`,
+`dbt/models/intermediate/int_resources_unified.sql`.
+
+---
+
 ## 2026-12-22 — GitHub: topics and quality filter
 
 **Change:** GitHub repositories are loaded by topic, and only repositories with at

@@ -17,4 +17,4 @@ logs/
 # Snowsight workspace cache
 .snowflake/
 **/.folder
-temp/uploads/
+.temp/

@@ -117,6 +117,8 @@ logs/
 
 # Snowsight workspace cache
 .snowflake/
+**/.folder
+.temp/
 ```
 
 - `.gitignore` itself **is** committed (it shows as **A**, added), so the rules apply
@@ -126,6 +128,8 @@ logs/
 - **Add `.snowflake/` before the first commit.** Snowsight keeps a workspace cache
   there that stores copies of workspace files, including ignored ones such as the
   private notes. Ignoring the notes alone does not keep their text out of the repo.
+- `**/.folder` hides the empty placeholder file that can appear when a new folder is
+  created; `.temp/` holds files attached in the Cortex Code chat (for example a PDF).
 - A rule only stops *new* files from being committed. A file that was committed
   before the rule existed stays in the repository until it is deleted there (for
   example on github.com: open the file → **…** → **Delete file**).

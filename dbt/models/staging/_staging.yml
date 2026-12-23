@@ -106,3 +106,53 @@ models:
         description: "[loader] Stage path of the saved search page the row came from."
       - name: loaded_at
         description: "[loader] When the loader last wrote the row."
+
+  - name: stg_extracted_docs
+    description: >
+      One row per extracted README or syllabus PDF (grain: one file). Typed,
+      allowed-value Cortex answers with their confidence scores.
+    columns:
+      - name: file_path
+        description: "[loader] Stage and path of the extracted file (lineage)."
+        tests:
+          - unique
+          - not_null
+      - name: source
+        description: github (README) or syllabus (PDF).
+        tests:
+          - accepted_values:
+              values: ["github", "syllabus"]
+      - name: source_record_id
+        description: GitHub repo id, or the PDF file name.
+        tests:
+          - not_null
+      - name: cost_type
+        description: free or paid; null if not stated or not an allowed value.
+      - name: price
+        description: Price in US dollars, when stated.
+      - name: est_hours
+        description: Estimated total hours, when stated.
+      - name: format
+        description: text / repo / course / program; null if not an allowed value.
+      - name: level
+        description: beginner / intermediate / advanced / pro (AI_COMPLETE).
+      - name: prerequisites
+        description: Expected prior knowledge; null when none stated.
+      - name: cost_type_score
+        description: AI_EXTRACT confidence for cost_type (0-1).
+      - name: price_score
+        description: AI_EXTRACT confidence for price (0-1).
+      - name: est_hours_score
+        description: AI_EXTRACT confidence for est_hours (0-1).
+      - name: format_score
+        description: AI_EXTRACT confidence for format (0-1).
+      - name: prerequisites_score
+        description: AI_EXTRACT confidence for prerequisites (0-1).
+      - name: level_confidence
+        description: AI_COMPLETE's own confidence in the level (0-1); recorded, not used for routing.
+      - name: level_reason
+        description: AI_COMPLETE's short reason for the level.
+      - name: extraction_error
+        description: AI_EXTRACT error for this file, if any.
+      - name: extracted_at
+        description: "[loader] When the file was extracted."

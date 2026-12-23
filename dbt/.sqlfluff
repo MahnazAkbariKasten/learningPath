@@ -13,4 +13,4 @@ exclude_rules = ST06
 [sqlfluff:rules:references.keywords]
 # RF04 flags SQL keywords used as column names. These names are part of the
 # common resource schema and are not reserved words in Snowflake.
-ignore_words = url, source, title
+ignore_words = url, source, title, format

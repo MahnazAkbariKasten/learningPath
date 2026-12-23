@@ -83,8 +83,17 @@ existing rows and never adds a second copy.
 | `length_type`, `est_hours` | bite / short / long / extended / path (see 3.5), estimated hours |
 | `format` | text / repo / course / program |
 | `level`, `prerequisites` | beginner / intermediate / advanced / pro (see 3.5); from extraction where available |
+| `field_method` | `source_rule` or `ai`: where cost, format and level came from |
 | `source_file_path` | For lineage back to the source PDF or README |
 | `loaded_at` | Load timestamp (used for "last refreshed") |
+
+**Source rules** (used when nothing was extracted):
+
+| Source | cost_type | format | level | est_hours |
+| --- | --- | --- | --- | --- |
+| arxiv | free (open access) | text | pro (papers explain what happens under the hood) | empty |
+| github, README not sampled | free (public repo) | repo | empty | empty (a repo has no completion time) |
+| github, README sampled | extracted (default free) | extracted (default repo) | `AI_COMPLETE` | extracted, usually empty |
 
 ### 3.3 Classification (`int_domain_classified`)
 Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
@@ -250,6 +259,30 @@ ORDER BY source NULLS LAST;
 | **total** | **1,121,680** | 1,121,680 |
 
 `resource_id` is unique across sources, as designed (the source name is part of the key).
+
+**Unified model build (2026-12-23): `dbt build --select stg_extracted_docs int_resources_unified`**
+
+| Step | Result |
+| --- | --- |
+| View `STG_EXTRACTED_DOCS` | Created |
+| Table `INT_RESOURCES_UNIFIED` | Created (9.6 s) |
+| `unique` / `not_null` on keys (`file_path`, `resource_id`) | PASS |
+| `not_null` on `source`, `source_record_id`, `title`, `url`, `cost_type`, `format`, `source_file_path` | PASS |
+| `accepted_values` on `source`, `cost_type`, `format`, `level`, `length_type`, `field_method` | PASS |
+| `assert_price_and_hours_not_negative` (singular test) | PASS |
+| Total | PASS=22, WARN=0, ERROR=0 (2 models, 20 tests, 15.2 s) |
+
+**Million-row count on the unified model (2026-12-23)**
+
+| source | field_method | resources | distinct ids | with level | with hours | lineage to README |
+| --- | --- | --- | --- | --- | --- | --- |
+| arxiv | source_rule | 1,080,381 | 1,080,381 | 1,080,381 (`pro`) | 0 | — |
+| github | ai | 797 | 797 | 797 | 4 | 797 |
+| github | source_rule | 40,502 | 40,502 | 0 | 0 | — |
+| **total** | | **1,121,680** | 1,121,680 | 1,081,178 | 4 | 797 |
+
+The unified model has exactly the staging total (1,080,381 + 41,299); the README join adds
+no rows.
 
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to

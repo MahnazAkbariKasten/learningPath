@@ -32,3 +32,14 @@ sources:
             tests:
               - unique
               - not_null
+      - name: raw_extracted_docs
+        identifier: RAW_EXTRACTED_DOCS
+        description: >
+          Cortex answers per README / syllabus file (AI_EXTRACT fields with
+          scores, AI_COMPLETE level). Written by extraction/extract_docs.sql.
+        columns:
+          - name: file_path
+            description: Stage and path of the extracted file.
+            tests:
+              - unique
+              - not_null
