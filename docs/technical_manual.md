@@ -792,6 +792,9 @@ reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
 | e16cc6ec8fa84b750de8becd1a713504 | demo/free-course-with-price | free | 499.00 | `FREE_WITH_PRICE` | GITHUB_STAGE/readme/demo/-1.md |
 
    In `dim_resource_catalog`: 0 rows. Only rule (a) fired, as intended.
+4. Cleanup: deleted both demo rows, then `dbt build`: **PASS=105, WARN=0, ERROR=0**.
+   Counts back to the baseline: catalog 1,121,641, quarantine 59, `FREE_WITH_PRICE` 0,
+   demo rows left 0.
 
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.
