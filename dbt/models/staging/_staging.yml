@@ -12,7 +12,7 @@ models:
         tests:
           - unique
           - not_null
-      - name: source
+      - name: data_source
         description: Always 'arxiv'.
         tests:
           - accepted_values:
@@ -64,7 +64,7 @@ models:
         tests:
           - unique
           - not_null
-      - name: source
+      - name: data_source
         description: Always 'github'.
         tests:
           - accepted_values:
@@ -117,7 +117,7 @@ models:
         tests:
           - unique
           - not_null
-      - name: source
+      - name: data_source
         description: github (README) or syllabus (PDF).
         tests:
           - accepted_values:

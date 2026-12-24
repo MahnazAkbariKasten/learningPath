@@ -29,6 +29,7 @@ session; local runs use `~/.dbt/profiles.yml`.
 ├── docs/
 │   ├── proposal.md                # as submitted; not edited afterwards
 │   ├── decision_log.md            # decisions made after the proposal was submitted
+│   ├── data_lineage.md            # plain-English data flow, raw → catalog
 │   ├── high_level_design.md
 │   ├── technical_manual.md
 │   ├── user_manual.md
@@ -76,7 +77,7 @@ existing rows and never adds a second copy.
 | Column | Description |
 | --- | --- |
 | `resource_id` | Surrogate key (hash of source + source ID) |
-| `source` | arxiv / github / syllabus |
+| `data_source` | Data source of the resource: arxiv / github / syllabus (named `source` before 2026-12-24) |
 | `source_record_id` | ID in the original source |
 | `title`, `url`, `description` | Basic metadata |
 | `cost_type`, `price` | free / paid, amount if paid |
@@ -114,6 +115,26 @@ in `resource_domains` (`resource_id`, `domain`, `domain_score`, `is_top_domain`)
 clustered by `domain`. Filtering the catalog by a domain then reads only that
 domain's rows and joins to the catalog on `resource_id`.
 
+**How resources are scored (2026-12-24)**
+
+| Data source | Method | Score per domain |
+| --- | --- | --- |
+| arxiv | rule: arXiv category → domain (seed `arxiv_category_domains`) | 0.90 if the paper's main category maps to it; 0.60 if only another of its categories does |
+| github | rule: GitHub topic → domain (seed `github_topic_domains`) | 0.90 for each matching topic |
+| syllabus | AI: `AI_COMPLETE` reads the PDF | the model's 0–1 score per domain |
+
+A resource that scores for no domain (e.g. an arXiv robotics paper) is **outside the
+four domains**: it stays in the catalog under its arXiv category name (seed
+`arxiv_category_names`) and is not sent to review. See `docs/data_lineage.md` for the
+data flow.
+
+**Rules first, then adjust.** Rule-based classification is a simple way to start:
+it is free to run on over a million resources, easy to explain, and repeatable. It
+is not the final approach. Its performance must be monitored in production (the
+accuracy test on the labeled sample, review-queue outcomes, and user feedback), and
+the approach adjusted based on that, for example by refining the mappings, changing
+the thresholds, or moving more data sources to AI classification.
+
 ### 3.4 Marts and agent tables
 | Object | Purpose |
 | --- | --- |
@@ -137,7 +158,10 @@ them from one place.
 - A near tie between two domains is not a problem: both are tagged.
 - Only **low confidence** (`top_domain` score below the **low-confidence
   threshold**) sends a resource to review as `CATEGORY_AMBIGUOUS`.
-- Threshold values: not yet set (the instructor suggested 0.60 for low confidence).
+- Threshold values (decided 2026-12-24, set in `dbt/dbt_project.yml` `vars`): a domain
+  is tagged from a score of **0.50** (`domain_tag_threshold`); low confidence is a top
+  score below **0.60** (`low_confidence_threshold`, as the instructor suggested). To be
+  adjusted after seeing results.
 
 **Length (`length_type`)**, derived from `est_hours`. These are the default cutoffs;
 a domain can override them with its own (seed `length_cutoffs`, keyed by domain, with
@@ -186,6 +210,9 @@ Run these scripts once, in this order. Each is safe to re-run.
 The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
 
 ### 4.3 Million-row proof
+The records below are kept as run. On 2026-12-24 the column `source` was renamed
+`data_source` in all dbt models (decision log); queries run after that use `data_source`.
+
 ```sql
 -- Grain: one row per source resource record (deduplicated, before joins)
 SELECT COUNT(*) AS resource_records
@@ -679,9 +706,11 @@ Each record is checked as the models are built. Failing records are written to
 
 | Rule | Implementation |
 | --- | --- |
-| A free resource has no price | Model logic: `cost_type = 'free' AND price > 0` → quarantine |
-| A resource's hours match its length type | Model logic: `est_hours` outside the range for its `length_type` (domain cutoffs, else default) → quarantine |
-| Extraction confidence at or above the quarantine cutoff | Model logic: confidence below the cutoff → quarantine |
+| (a) A free resource has no price | `cost_type = 'free' AND price > 0` → `FREE_WITH_PRICE` |
+| (b) Hours are plausible | `est_hours` above `max_plausible_hours` (2,000) → `IMPLAUSIBLE_HOURS` |
+| (c) Extraction confidence at or above the quarantine cutoff | lowest AI_EXTRACT score of format, price and hours (each counted only when the AI found a value) below 0.55 → `LOW_EXTRACTION_CONFIDENCE`. Cost and prerequisites are not counted: sources often leave them out. |
+
+Implemented in `int_resource_quality`; values in `dbt/dbt_project.yml` `vars`.
 
 ### 5.2 dbt tests (on the clean output)
 These check the catalog as a whole. A failure makes `dbt build` fail, and the agent
@@ -707,6 +736,46 @@ Applied to extraction confidence:
 **Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
 `dbt build`, and show that the build still succeeds, the record is in
 `quarantine_resources` with the failing rule, and no agent action exists for it.
+
+### 5.4 Classification and quality build (2026-12-24)
+`dbt seed` (4 seeds: 16 + 73 + 10 + 20 rows), then a full `dbt build`:
+**PASS=105, WARN=0, ERROR=0** (4 seeds, 8 tables, 3 views, 90 tests, 28.8 s). The
+build included the `source` → `data_source` rename.
+
+**Catalog or quarantine** (every resource is in exactly one; singular test passed)
+
+| Data source | Catalog | Quarantine | Rule failed |
+| --- | --- | --- | --- |
+| arxiv | 1,080,381 | 0 | — |
+| github | 41,248 | 51 | all `LOW_EXTRACTION_CONFIDENCE` |
+| syllabus | 12 | 8 | all `LOW_EXTRACTION_CONFIDENCE` |
+| **total** | **1,121,641** | **59** | |
+
+**Domains in the catalog**
+
+| Data source | Outside the four domains | Unclear (to review) | 2+ domains | Top: Data/AI | DevOps | PM | UX |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| arxiv | 293,523 | 0 | 61,060 | 641,769 | 120,196 | 0 | 24,893 |
+| github | 0 | 0 | 458 | 25,457 | 14,790 | 209 | 792 |
+| syllabus | 0 | 0 | 2 | 6 | 1 | 4 | 1 |
+| **total** | **293,523** | **0** | 61,520 | 667,232 | 134,987 | 213 | 25,686 |
+
+- About 27% of arXiv papers are outside the four domains (fewer than the 40% estimated
+  from main categories alone, because papers with a mapped *other* category score 0.60).
+- **Syllabus AI classification:** the top domain matches the group each PDF was
+  collected under for all 20 (agentic/applied AI → Data/AI). Not a formal accuracy
+  test; that is the labeled sample (Dec 25).
+- 124 catalog resources have extraction confidence between 0.55 and 0.80
+  (`extraction_trust = 'review'`): 113 GitHub READMEs and 11 of the 12 syllabi in the
+  catalog. For 123 the weakest score is `format` (0.57–0.78); for 1 it is hours
+  (0.78). The agent will send these to review (`ROUTE_TO_REVIEW`).
+
+**Observations to act on**
+- **No resource is unclear.** Rule scores are 0.90 or 0.60, never below the 0.60
+  threshold, and the syllabus AI scores are 0.90–1.00. `CATEGORY_AMBIGUOUS` therefore
+  never fires with current data and thresholds.
+- **8 of 20 syllabi are quarantined** by rule (c), for a low hours, format or price
+  score (e.g. DataCamp price 0.32, AI Makerspace format 0.47).
 
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.

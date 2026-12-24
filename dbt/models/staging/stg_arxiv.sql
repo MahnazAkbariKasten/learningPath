@@ -9,7 +9,7 @@
 
     What this model does
       - Renames raw columns to the common resource vocabulary
-        (source, source_record_id, title, description, url, ...).
+        (data_source, source_record_id, title, description, url, ...).
       - Builds resource_id, a stable key across all sources.
       - Builds the public abstract URL for each paper.
       - Keeps lineage columns (source_file, loaded_at) so every row can be
@@ -18,8 +18,9 @@
         is a safety net that guarantees the stated grain.
 */
 
-with source as (
+with raw_papers as (
 
+    -- The raw table, read through dbt's source() function.
     select * from {{ source('raw', 'raw_arxiv') }}
 
 ),
@@ -28,7 +29,7 @@ deduplicated as (
 
     -- Keep the most recently changed copy of each paper.
     select *
-    from source
+    from raw_papers
     qualify
         row_number() over (
             partition by arxiv_id
@@ -42,7 +43,7 @@ renamed as (
     select
         -- Keys
         md5('arxiv|' || arxiv_id) as resource_id,
-        'arxiv' as source,
+        'arxiv' as data_source,
         arxiv_id as source_record_id,
 
         -- Descriptive fields

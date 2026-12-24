@@ -12,8 +12,8 @@ models:
         tests:
           - unique
           - not_null
-      - name: source
-        description: arxiv, github or syllabus.
+      - name: data_source
+        description: Data source of the resource - arxiv, github or syllabus.
         tests:
           - not_null
           - accepted_values:
@@ -77,3 +77,72 @@ models:
           - not_null
       - name: loaded_at
         description: "[loader] When the loader last wrote the source row (last refreshed)."
+
+  - name: int_syllabus_domain_scores
+    description: AI_COMPLETE domain scores (0-1) for each syllabus PDF.
+    columns:
+      - name: file_path
+        tests:
+          - unique
+          - not_null
+      - name: domain_scores
+        description: JSON with data_ai, devops, pm, ux scores.
+        tests:
+          - not_null
+
+  - name: int_domain_scores
+    description: One row per item and domain it scored for (rule or AI).
+    columns:
+      - name: resource_id
+        tests:
+          - not_null
+      - name: domain
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]
+      - name: domain_score
+        tests:
+          - not_null
+      - name: classification_method
+        tests:
+          - accepted_values:
+              values: ["rule", "ai"]
+
+  - name: resource_domains
+    description: Domain tags (score at or above the tag threshold); clustered by domain.
+    columns:
+      - name: resource_id
+        tests:
+          - not_null
+      - name: domain
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]
+      - name: is_top_domain
+        tests:
+          - not_null
+
+  - name: int_domain_classified
+    description: One row per item with its domains, top domain and scope flags.
+    columns:
+      - name: resource_id
+        tests:
+          - unique
+          - not_null
+      - name: top_domain
+        tests:
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]
+
+  - name: int_resource_quality
+    description: One row per item with the quarantine rules it fails, if any.
+    columns:
+      - name: resource_id
+        tests:
+          - unique
+          - not_null
+      - name: is_quarantined
+        tests:
+          - not_null

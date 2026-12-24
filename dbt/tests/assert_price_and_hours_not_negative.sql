@@ -4,7 +4,7 @@
 
 select
     resource_id,
-    source,
+    data_source,
     price,
     est_hours
 from {{ ref('int_resources_unified') }}

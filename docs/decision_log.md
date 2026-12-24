@@ -6,6 +6,63 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-24 — After the first full build
+
+**Change 1:** no resource is "unclear" with real data (rule scores are 0.90 or 0.60;
+syllabus AI scores 0.90–1.00), so `CATEGORY_AMBIGUOUS` never fires. Scores are kept
+as they are. The case is shown with one demo record (a fake syllabus with an unclear
+domain) in the same script as the bad-record demo.
+
+**Why:** lowering the arXiv score for papers that match only through another
+category would send tens of thousands of papers to review, too many for a person.
+
+**Change 2:** the 8 of 20 syllabi quarantined by rule (c) stay quarantined; the
+cutoff stays at 0.55.
+
+**Why:** it shows quarantine working on real data, and the cutoff applies to all
+data sources. The Stanford PDF used in the lineage demo is in the catalog.
+
+**Implemented in:** `sql/demo_bad_record.sql` (to be written); results in technical
+manual 5.4.
+
+---
+
+## 2026-12-24 — Domain classification and quarantine rules
+
+**Change**
+- **Classification:** arXiv papers and GitHub repos get their domains from fixed rules
+  (arXiv category → domain; GitHub topic → domain). The 20 syllabus PDFs are scored
+  by Cortex `AI_COMPLETE`.
+- **Papers outside the four domains** (about 40% of arXiv, e.g. robotics) are not
+  given new domains. They keep arXiv's own category name, stay in the catalog, and
+  are not sent to review (option B).
+- **Thresholds:** a domain is tagged from a score of 0.50; a top score below 0.60 sends
+  the resource to a person (`CATEGORY_AMBIGUOUS`).
+- **Quarantine rules:** (a) free but a price above 0; (b) more than 2,000 hours;
+  (c) AI-extraction confidence below 0.55, counting only format, price and hours, and
+  only when the AI found a value.
+- **Wording:** the column `source` is renamed `data_source` in all dbt models, because
+  "source" also names dbt's raw-table function (`source()`) and was used for the first
+  step of several models. The raw tables (`RAW_EXTRACTED_DOCS`, `RAW_LOAD_LOG`) keep
+  `source`.
+
+**Why**
+- Rules are free to run on over a million resources, easy to explain, and repeatable,
+  which makes them a simple way to start. Their performance is to be monitored in
+  production (accuracy test, review outcomes, user feedback) and the approach adjusted.
+- New domains for the other 40% would add labeling, rules and app filters beyond the
+  four domains in the proposal; keeping arXiv's category names costs almost nothing.
+- Cost and prerequisites are left out of rule (c): sources often don't state them
+  (many resources need no prerequisites, and dynamic pricing hides prices), so a low
+  score there is not an error.
+
+**Implemented in:** `dbt/seeds/` (category and topic mappings, arXiv names),
+`dbt/dbt_project.yml` (`vars`), `dbt/models/intermediate/int_domain_*`,
+`resource_domains`, `int_resource_quality`, `dbt/models/marts/`. Data flow:
+`docs/data_lineage.md`.
+
+---
+
 ## 2026-12-23 — Extraction approach and source rules
 
 **Change**

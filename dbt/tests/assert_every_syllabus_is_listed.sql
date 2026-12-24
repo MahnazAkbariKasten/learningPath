@@ -9,5 +9,5 @@ from {{ ref('stg_extracted_docs') }} as e
 left join {{ ref('syllabus_sources') }} as s
     on e.source_record_id = s.file_name
 where
-    e.source = 'syllabus'
+    e.data_source = 'syllabus'
     and s.file_name is null

@@ -9,8 +9,8 @@
 
     What this model does
       - Renames raw columns to the common resource vocabulary
-        (source, source_record_id, title, description, url, ...).
-      - Builds resource_id, a stable key across all sources.
+        (data_source, source_record_id, title, description, url, ...).
+      - Builds resource_id, a stable key across all data sources.
       - Uses the repository's full name (owner/repo) as the title.
       - Keeps lineage columns (source_file, loaded_at) so every row can be
         traced back to the saved search page on GITHUB_STAGE.
@@ -18,8 +18,9 @@
         is a safety net that guarantees the stated grain.
 */
 
-with source as (
+with raw_repos as (
 
+    -- The raw table, read through dbt's source() function.
     select * from {{ source('raw', 'raw_github') }}
 
 ),
@@ -28,7 +29,7 @@ deduplicated as (
 
     -- Keep the most recently loaded copy of each repository.
     select *
-    from source
+    from raw_repos
     qualify
         row_number() over (
             partition by repo_id
@@ -42,7 +43,7 @@ renamed as (
     select
         -- Keys
         md5('github|' || repo_id) as resource_id,
-        'github' as source,
+        'github' as data_source,
         to_varchar(repo_id) as source_record_id,
 
         -- Descriptive fields

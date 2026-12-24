@@ -34,3 +34,51 @@ seeds:
         description: Where the content came from (shown in the app and README).
         tests:
           - not_null
+
+  - name: arxiv_category_domains
+    description: >
+      Rule for arXiv: which arXiv category belongs to which of the four
+      domains. Categories not listed belong to none of them.
+    columns:
+      - name: category
+        description: arXiv category code, e.g. cs.LG.
+        tests:
+          - unique
+          - not_null
+      - name: domain
+        description: data_ai, devops, pm or ux.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]
+
+  - name: arxiv_category_names
+    description: >
+      arXiv's name for each category code, so papers outside the four domains
+      can still be shown and searched by their arXiv category. A row may also
+      name a whole archive (e.g. math), used when the exact code is not listed.
+    columns:
+      - name: code
+        description: arXiv category code (e.g. cs.RO) or archive (e.g. math).
+        tests:
+          - unique
+          - not_null
+      - name: name
+        description: Display name, e.g. Robotics.
+        tests:
+          - not_null
+
+  - name: github_topic_domains
+    description: "Rule for GitHub - which loaded topic belongs to which domain."
+    columns:
+      - name: topic
+        description: GitHub topic, e.g. mlops.
+        tests:
+          - unique
+          - not_null
+      - name: domain
+        description: data_ai, devops, pm or ux.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]

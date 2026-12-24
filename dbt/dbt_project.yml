@@ -4,7 +4,7 @@
 # learningPath catalog:
 #   staging       one model per source; rename, clean, deduplicate
 #   intermediate  common resource schema and domain classification
-#   marts         catalog and quarantine tables read by the agent (planned)
+#   marts         catalog and quarantine tables read by the agent
 #
 # Docs: docs/technical_manual.md, sections 3 (Data model) and 5 (Data quality)
 
@@ -20,6 +20,21 @@ macro-paths: ["macros"]
 
 clean-targets: ["target", "dbt_packages"]
 
+# Thresholds, in one place (docs/technical_manual.md 3.5 and 5.3).
+# Decided 2026-12-24; adjust after seeing results.
+vars:
+  # A domain is attached to a paper, repo or syllabus from this score.
+  domain_tag_threshold: 0.50
+  # Below this best-domain score, the agent sends the item to a person
+  # (CATEGORY_AMBIGUOUS).
+  low_confidence_threshold: 0.60
+  # Below this AI-extraction confidence, the item is quarantined (rule c).
+  quarantine_cutoff: 0.55
+  # From this AI-extraction confidence, the item is trusted.
+  trust_level: 0.80
+  # Above this many hours, an estimate is not plausible (rule b).
+  max_plausible_hours: 2000
+
 models:
   learningpath:
     staging:
@@ -28,4 +43,7 @@ models:
     intermediate:
       # Tables: over a million rows, read by several later models, so they are
       # computed once per build instead of on every query.
+      +materialized: table
+    marts:
+      # Tables: read by the agent and the app.
       +materialized: table

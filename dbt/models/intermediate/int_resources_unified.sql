@@ -31,7 +31,7 @@ with arxiv as (
 
     select
         resource_id,
-        source,
+        data_source,
         source_record_id,
         title,
         url,
@@ -53,7 +53,7 @@ with arxiv as (
 readmes as (
 
     select * from {{ ref('stg_extracted_docs') }}
-    where source = 'github'
+    where data_source = 'github'
 
 ),
 
@@ -61,7 +61,7 @@ github as (
 
     select
         g.resource_id,
-        g.source,
+        g.data_source,
         g.source_record_id,
         g.title,
         g.url,
@@ -89,7 +89,7 @@ syllabi as (
     -- seed, so every syllabus has a title and a content note.
     select
         md5('syllabus|' || e.source_record_id) as resource_id,
-        e.source,
+        e.data_source,
         e.source_record_id,
         s.title,
         -- The provider's website when known, else the PDF on the stage.
@@ -108,7 +108,7 @@ syllabi as (
     from {{ ref('stg_extracted_docs') }} as e
     inner join {{ ref('syllabus_sources') }} as s
         on e.source_record_id = s.file_name
-    where e.source = 'syllabus'
+    where e.data_source = 'syllabus'
 
 ),
 

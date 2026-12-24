@@ -3,8 +3,10 @@
     ------------------
     One row per extracted file (grain: one README or syllabus PDF).
 
-    Source : raw.raw_extracted_docs, written by extraction/extract_docs.sql
-    Used by: int_resources_unified
+    Reads  : the raw table RAW_EXTRACTED_DOCS (declared as a dbt "source" in
+             models/sources.yml), written by extraction/extract_docs.sql
+    Used by: int_resources_unified, int_resource_quality,
+             int_syllabus_domain_scores
 
     What this model does
       - Turns the raw Cortex answers into typed columns: numbers for price and
@@ -13,10 +15,16 @@
       - Keeps each AI_EXTRACT score next to its field, for the confidence
         rules (docs/technical_manual.md 5.3).
       - Keeps file_path, the lineage back to the file on the stage.
+
+    Wording: "source" has two senses; the column is renamed to keep them apart.
+      - dbt's source() function names a raw input table (RAW_EXTRACTED_DOCS).
+      - The raw column `source` is renamed `data_source` here: the data source
+        of the resource ('github' for a README, 'syllabus' for a PDF).
 */
 
-with source as (
+with raw_docs as (
 
+    -- The raw table, read through dbt's source() function.
     select * from {{ source('raw', 'raw_extracted_docs') }}
 
 ),
@@ -26,7 +34,7 @@ answers as (
     -- Pull each answer out of the JSON once; "none" means not stated.
     select
         file_path,
-        source,
+        source as data_source,  -- 'github' or 'syllabus'
         source_record_id,
         lower(trim(extracted:response:cost_type::string)) as cost_type_answer,
         extracted:response:price::string as price_answer,
@@ -39,7 +47,7 @@ answers as (
         level_result,
         error,
         extracted_at
-    from source
+    from raw_docs
 
 ),
 
@@ -48,8 +56,8 @@ cleaned as (
     select
         -- Keys and lineage
         file_path,
-        source,
-        source_record_id,
+        data_source,
+        source_record_id,  -- id of the resource in its data source
 
         -- Fields, limited to allowed values (technical manual 3.2, 3.5)
         iff(cost_type_answer in ('free', 'paid'), cost_type_answer, null)

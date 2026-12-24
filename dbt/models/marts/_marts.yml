@@ -1,0 +1,60 @@
+version: 2
+
+models:
+  - name: dim_resource_catalog
+    description: >
+      The clean catalog: every paper, repo and syllabus that passed the
+      quarantine rules, with its domains. Read by the Curator agent and the app.
+    columns:
+      - name: resource_id
+        description: Stable key across all sources.
+        tests:
+          - unique
+          - not_null
+      - name: data_source
+        description: Data source of the resource - arxiv, github or syllabus.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["arxiv", "github", "syllabus"]
+      - name: top_domain
+        description: Best-scoring domain; empty when the item is outside the four domains.
+        tests:
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux"]
+      - name: in_domain_scope
+        description: False for items outside the four domains (shown under their arXiv category).
+        tests:
+          - not_null
+      - name: is_domain_ambiguous
+        description: In scope but best score below the low-confidence threshold (CATEGORY_AMBIGUOUS).
+        tests:
+          - not_null
+      - name: extraction_trust
+        description: trusted, review, or not_ai (fields from source rules).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["trusted", "review", "not_ai"]
+      - name: content_note
+        description: Where the content came from, when that needs explaining (shown in the app).
+
+  - name: quarantine_resources
+    description: >
+      Items that failed a quarantine rule, with the rule(s) they failed. Left out
+      of the catalog, so the agent never acts on them.
+    columns:
+      - name: resource_id
+        tests:
+          - unique
+          - not_null
+      - name: failed_rule
+        description: The first rule failed (all of them are in failed_rules).
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["FREE_WITH_PRICE", "IMPLAUSIBLE_HOURS", "LOW_EXTRACTION_CONFIDENCE"]
+      - name: failed_rules
+        description: Every rule the item failed.
+      - name: quarantined_at
+        description: When the current build placed the item here.
