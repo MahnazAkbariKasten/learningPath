@@ -1,0 +1,36 @@
+version: 2
+
+seeds:
+  - name: syllabus_sources
+    description: >
+      One row per syllabus PDF on SYLLABUS_STAGE: the title, institution, source
+      link and a note on where the content came from. Extraction does not ask
+      for a title, and the README needs attribution, so both come from here.
+      The PDFs themselves are not in the repository.
+    config:
+      column_types:
+        accessed: date
+    columns:
+      - name: file_name
+        description: File name on SYLLABUS_STAGE; also the resource's source id.
+        tests:
+          - unique
+          - not_null
+      - name: title
+        description: Course or program title.
+        tests:
+          - not_null
+      - name: institution
+        description: Provider of the course or program.
+        tests:
+          - not_null
+      - name: source_url
+        description: Provider website, when known.
+      - name: listed_group
+        description: Group the PDF was collected under; for evaluation only, not used by the classifier.
+      - name: accessed
+        description: Date the source was accessed.
+      - name: content_note
+        description: Where the content came from (shown in the app and README).
+        tests:
+          - not_null

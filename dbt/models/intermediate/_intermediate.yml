@@ -13,7 +13,7 @@ models:
           - unique
           - not_null
       - name: source
-        description: arxiv or github (syllabus added later).
+        description: arxiv, github or syllabus.
         tests:
           - not_null
           - accepted_values:
@@ -23,7 +23,7 @@ models:
         tests:
           - not_null
       - name: title
-        description: Paper title or repository full name.
+        description: Paper title, repository full name, or course title (from the seed).
         tests:
           - not_null
       - name: url
@@ -67,6 +67,10 @@ models:
         tests:
           - accepted_values:
               values: ["source_rule", "ai"]
+      - name: content_note
+        description: >
+          Where the content came from, when that needs explaining (syllabus PDFs
+          are compiled summaries of public listings). Shown in the app and README.
       - name: source_file_path
         description: Lineage to the original file (harvest page, search page, or README).
         tests:

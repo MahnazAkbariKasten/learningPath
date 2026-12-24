@@ -94,6 +94,10 @@ existing rows and never adds a second copy.
 | arxiv | free (open access) | text | pro (papers explain what happens under the hood) | empty |
 | github, README not sampled | free (public repo) | repo | empty | empty (a repo has no completion time) |
 | github, README sampled | extracted (default free) | extracted (default repo) | `AI_COMPLETE` | extracted, usually empty |
+| syllabus | extracted (default paid) | extracted (default course) | `AI_COMPLETE` | extracted |
+
+Syllabus title, provider link and `content_note` come from the seed
+`dbt/seeds/syllabus_sources.csv` (one row per PDF).
 
 ### 3.3 Classification (`int_domain_classified`)
 Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
@@ -283,6 +287,21 @@ ORDER BY source NULLS LAST;
 
 The unified model has exactly the staging total (1,080,381 + 41,299); the README join adds
 no rows.
+
+**Syllabi added (2026-12-23):** `dbt seed --select syllabus_sources` (20 rows), then
+`dbt build --select syllabus_sources stg_extracted_docs int_resources_unified`.
+PASS=29, WARN=0, ERROR=0 (1 seed, 2 models, 26 tests, 15.6 s). New tests: seed
+`file_name` unique/not null, `title`/`institution`/`content_note` not null, and
+`assert_every_syllabus_is_listed` (no extracted PDF missing from the seed).
+
+| source | resources | distinct ids | content_note | with hours | `path` length | lineage to PDF |
+| --- | --- | --- | --- | --- | --- | --- |
+| arxiv | 1,080,381 | 1,080,381 | 0 | 0 | 0 | — |
+| github | 41,299 | 41,299 | 0 | 4 | 1 | — |
+| syllabus | 20 | 20 | 20 | 17 | 13 | 20 |
+| **total** | **1,121,700** | 1,121,700 | 20 | 21 | 14 | 20 |
+
+For the 5 syllabi without a known provider link, `url` is the PDF's stage path.
 
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to
@@ -629,6 +648,26 @@ arXiv papers, which explain what happens under the hood, lean towards pro).
 most repos to review or quarantine: `prerequisites` and `cost_type` score low mainly
 because READMEs rarely state them, not because the answers are wrong. The level
 confidence clusters around 0.6, so it is recorded but not used for routing.
+
+**Syllabus run (2026-12-23)** — 20 PDFs uploaded by hand to the top level of
+`SYLLABUS_STAGE` (names match `dbt/seeds/syllabus_sources.csv`, which holds title,
+institution, source link and a content note per file). `CALL EXTRACT_DOCS('syllabus', 100);`
+
+| Check | Result |
+| --- | --- |
+| Files on stage / extracted | 20 / 20, 0 errors |
+| cost_type | paid 20 |
+| price stated | 16 of 20 (e.g. CS329Z 4,866; DataCamp 13.88, likely a monthly fee) |
+| est_hours stated | 17 of 20, 12–800 h (CS329Z 120 h = middle of 9–15 h/week × 10 weeks) |
+| format | program 12, course 8 |
+| level | beginner 9, intermediate 11 |
+
+Many `est_hours` and `format` scores are 0.47–0.57, below or near the quarantine cutoff;
+see the Dec 24 quarantine rules.
+
+**Source of the PDFs:** compiled summaries of public course listings, not the providers'
+own documents (`content_note` in the seed). Prices and hours may differ from the providers'
+current pages; the note is shown in the app and README.
 
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.
