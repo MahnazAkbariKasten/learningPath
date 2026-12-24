@@ -106,7 +106,7 @@ Scores each resource against every domain (Data/AI, DevOps, PM, UX) and adds:
 | Column | Description |
 | --- | --- |
 | `domains` | All domains the resource is tagged with (see 3.5) |
-| `top_domain` | The highest-scoring domain; used as the default label, for sorting, and for accuracy measurement |
+| `top_domain` | The highest-scoring domain; used as the default label and for sorting. Accuracy counts a match on any tagged domain (5.6) |
 | `domain_confidence` | Score of `top_domain` |
 | `classification_method` | rule / ai |
 
@@ -795,6 +795,65 @@ reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
 4. Cleanup: deleted both demo rows, then `dbt build`: **PASS=105, WARN=0, ERROR=0**.
    Counts back to the baseline: catalog 1,121,641, quarantine 59, `FREE_WITH_PRICE` 0,
    demo rows left 0.
+
+### 5.6 Labeled sample and labeling rubric
+Classification accuracy is checked against resources labeled by hand.
+
+**Sample.** `sql/draw_labeled_sample.sql` draws 112 in-scope resources from
+`dim_resource_catalog` (in scope = tagged with at least one of the four domains):
+
+| Part | Rows | Why |
+| --- | --- | --- |
+| Data/AI, DevOps, UX: 15 arXiv + 10 GitHub each | 75 | a fixed split, so both the arXiv category rules and the GitHub topic rules are checked (a plain random pick would be almost all arXiv) |
+| PM: 25 GitHub | 25 | no arXiv paper maps to PM |
+| Every syllabus in the catalog | 12 | the only resources classified by AI |
+
+Rows are picked by `HASH(resource_id)`, so the same rows come out every time, and are
+shuffled so the row order doesn't reveal the domain or the data source. The file
+(`dbt/seeds/labeled_sample.csv`) has `resource_id`, `data_source`, `title`, `url`,
+`description` (first 300 characters) and two columns for the labeler: `my_domain` and
+`note`. It does not show the pipeline's answer (blind labeling).
+
+**Rubric** (how to choose `my_domain`)
+1. Read the title and description. Open the url only if they are not enough.
+2. Choose the **one** domain a learner would browse to study what this resource
+   teaches. Judge by the main topic, not by the tools it uses.
+
+| Value | Choose when the main topic is | Examples from the sample |
+| --- | --- | --- |
+| `data_ai` | data engineering, analytics, machine learning, AI engineering | an LLM fine-tuning paper; a hate speech detection model; a Hadoop indexing paper |
+| `devops` | software delivery, testing and release, infrastructure, cloud operations, security operations | an AWS CI/CD pipeline repo; a Terraform module; a DDoS traceback paper |
+| `pm` | product management: discovery, requirements (PRDs), roadmaps, prioritization, go-to-market | a PRD-generator skill; a PM field guide repo |
+| `ux` | user experience, interface and interaction design, user studies of how people use technology | a participatory design paper; a UI-polishing skill |
+| `none` | none of the four | a robotics manipulation paper; wireless network coding theory; synthetic biology |
+
+3. Tie-breakers:
+   - **A tool aimed at one profession belongs to that profession.** An AI skill that
+     writes PRDs is `pm`, not `data_ai`.
+   - **ML applied in another field is `data_ai`** when the paper's contribution is
+     the model or method (e.g. medical image segmentation). It is `none` when ML is
+     only a minor tool and the paper is about the other field.
+   - **A user study is `ux`** even when the system studied is an AI system, if the
+     paper is about how people use or trust it.
+   - **Software engineering research** (testing, refactoring, program repair) is
+     `devops`, unless the contribution is a new ML model (then `data_ai`).
+   - **Text not in English:** translate it in the browser, then label as usual.
+4. If still unsure, pick the best fit and write the reason in `note` (e.g. "MLOps, could
+   be devops"). Don't leave `my_domain` empty.
+5. Don't look up the pipeline's answer until all 112 are labeled.
+
+**How a match is counted.** A row is correct when `my_domain` is **any** of the
+domains the pipeline tagged (`domains` array), not only the top domain (decision log,
+2026-12-24). A learner browsing any tagged domain finds the resource. Because the
+sample is in scope only, a `none` label always counts as a miss. Pass mark: at least
+85% of all 112 rows. Also reported: accuracy for rules (100 rows) and AI (12 rows)
+separately, per domain, per data source, and agreement with the top domain alone.
+
+**Limitations.** The sample doesn't include the 293,523 out-of-scope resources, so it
+doesn't measure how many in-scope resources were wrongly left out. With 25 rows per
+domain, each domain's accuracy has a wide margin of error (about ±15 points); with 12
+syllabi, the AI figure is an indication only. Because of the fixed split, the overall
+figure weights GitHub more than its share of the catalog.
 
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.
