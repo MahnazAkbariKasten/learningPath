@@ -10,8 +10,9 @@ why, and where it is implemented. Newest entries first.
 
 **Change 1:** no resource is "unclear" with real data (rule scores are 0.90 or 0.60;
 syllabus AI scores 0.90–1.00), so `CATEGORY_AMBIGUOUS` never fires. Scores are kept
-as they are. The case is shown with one demo record (a fake syllabus with an unclear
-domain) in the same script as the bad-record demo.
+as they are. The case will be shown with one demo record when the agent is built
+(Dec 26). The bad-record demo uses a fake GitHub repo; GitHub rule scores are always
+0.90, so that record can't be unclear.
 
 **Why:** lowering the arXiv score for papers that match only through another
 category would send tens of thousands of papers to review, too many for a person.
@@ -22,8 +23,8 @@ cutoff stays at 0.55.
 **Why:** it shows quarantine working on real data, and the cutoff applies to all
 data sources. The Stanford PDF used in the lineage demo is in the catalog.
 
-**Implemented in:** `sql/demo_bad_record.sql` (to be written); results in technical
-manual 5.4.
+**Implemented in:** `sql/demo_bad_record.sql` (bad-record demo); results in technical
+manual 5.4 and 5.5.
 
 ---
 

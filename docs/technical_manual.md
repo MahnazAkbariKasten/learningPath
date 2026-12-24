@@ -777,6 +777,22 @@ build included the `source` → `data_source` rename.
 - **8 of 20 syllabi are quarantined** by rule (c), for a low hours, format or price
   score (e.g. DataCamp price 0.32, AI Makerspace format 0.47).
 
+### 5.5 Failure demo run (2026-12-24)
+Script: `sql/demo_bad_record.sql`. The demo record is a fake GitHub repo
+(`repo_id = -1`) rather than a syllabus: syllabi must be in the seed, which dbt
+reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
+
+1. Inserted the repo into `RAW_GITHUB` and its README extraction into
+   `RAW_EXTRACTED_DOCS`: `cost_type = free`, `price = 499`, all scores 0.95.
+2. `dbt build`: **PASS=105, WARN=0, ERROR=0**. The bad record didn't stop the build.
+3. Result:
+
+| resource_id | title | cost_type | price | failed_rule | source_file_path |
+| --- | --- | --- | --- | --- | --- |
+| e16cc6ec8fa84b750de8becd1a713504 | demo/free-course-with-price | free | 499.00 | `FREE_WITH_PRICE` | GITHUB_STAGE/readme/demo/-1.md |
+
+   In `dim_resource_catalog`: 0 rows. Only rule (a) fired, as intended.
+
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.
 - **Evidence collected:** extracted fields and confidence, domain confidence and
