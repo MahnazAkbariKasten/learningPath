@@ -814,6 +814,18 @@ shuffled so the row order doesn't reveal the domain or the data source. The file
 `description` (first 300 characters) and two columns for the labeler: `my_domain` and
 `note`. It does not show the pipeline's answer (blind labeling).
 
+**How to label.** Use the labeling app (`labeling_app/streamlit_app.py`, run as a
+Streamlit preview in the workspace). It shows one resource at a time with the rubric
+below in the sidebar; one click on a domain saves the label and moves on.
+- Setup, once: `dbt seed --select labeled_sample` (112 rows loaded into
+  `LABELED_SAMPLE`, 2026-12-25) and `sql/setup_labeling.sql` (creates
+  `LABELED_SAMPLE_ANSWERS`).
+- Each click is saved with MERGE into `LABELED_SAMPLE_ANSWERS`, so the work can be
+  stopped and resumed; the app reopens at the first unlabeled row.
+- When all rows are labeled, the app offers `labeled_sample_annotated.csv` for
+  download; it is saved as `dbt/seeds/labeled_sample_annotated.csv` for the accuracy
+  test.
+
 **Rubric** (how to choose `my_domain`)
 1. Read the title and description. Open the url only if they are not enough.
 2. Choose the **one** domain a learner would browse to study what this resource
