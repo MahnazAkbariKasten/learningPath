@@ -6,6 +6,29 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-25 — Labeling: rubric v2 and a review pass
+
+**Change:** the first labeling pass (112 rows, rubric v1) is treated as a test of the
+rubric. The rubric is refined to v2 (a guiding question, a grey-area table and examples
+from outside the sample), and all 112 rows are reviewed with v2 in a new review mode of
+the labeling app. The review shows the first-pass label and note, never the pipeline's
+answer. The first pass is kept unchanged (`LABELED_SAMPLE_ANSWERS_PASS1`,
+`dbt/seeds/labeled_sample_annotated_pass1.csv`).
+
+**Why:** the first pass agreed with the pipeline on 83/112 (74.1%), unevenly by position
+(62%, 90%, 83%, 60%), and 19 of 29 mismatches were `none` labels. Of the possible causes
+(labeler learning, fatigue, harder rows, generous rules), the rubric was judged the one
+that mattered: v1 left grey areas undefined. Showing the earlier answer was chosen over a
+fully blind relabel so the labeler can see past choices; this can anchor the review.
+
+**Not done:** a second labeler. Two or more independent labelers and an agreement score
+are recommended practice; learningPath is a one-person team. Recorded as a limitation.
+
+**Implemented in:** technical manual 5.6; `labeling_app/streamlit_app.py`;
+`sql/setup_labeling.sql`.
+
+---
+
 ## 2026-12-24 — After the first full build
 
 **Change 1:** no resource is "unclear" with real data (rule scores are 0.90 or 0.60;

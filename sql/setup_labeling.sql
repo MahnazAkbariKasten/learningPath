@@ -9,6 +9,10 @@
 
     Safe to re-run: CREATE ... IF NOT EXISTS keeps existing answers.
     Undo: DROP TABLE BOOTCAMP.LEARNINGPATH.LABELED_SAMPLE_ANSWERS;
+
+    Review pass (2026-12-25): the first pass was kept as a copy before the
+    review with the refined rubric (v2), and reviewed_at was added. Run the
+    copy once only; it must not be overwritten.
 */
 
 create table if not exists BOOTCAMP.LEARNINGPATH.LABELED_SAMPLE_ANSWERS (
@@ -19,6 +23,16 @@ create table if not exists BOOTCAMP.LEARNINGPATH.LABELED_SAMPLE_ANSWERS (
     note string
         comment 'Why the label was chosen, when unsure',
     labeled_at timestamp_ltz not null default current_timestamp()
-        comment 'When the label was last saved'
+        comment 'When the label was last saved',
+    reviewed_at timestamp_ltz
+        comment 'When the row was confirmed or changed in review mode (rubric v2)'
 )
 comment = 'learningPath: hand labels for the classification accuracy test';
+
+-- First pass (rubric v1), kept unchanged for comparison. Created 2026-12-25
+-- after all 112 rows were labeled; it is not recreated if it exists.
+create table if not exists BOOTCAMP.LEARNINGPATH.LABELED_SAMPLE_ANSWERS_PASS1
+comment = 'learningPath: first labeling pass (rubric v1), kept unchanged for comparison'
+as
+select resource_id, my_domain, note, labeled_at
+from BOOTCAMP.LEARNINGPATH.LABELED_SAMPLE_ANSWERS;

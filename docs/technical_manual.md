@@ -826,33 +826,64 @@ below in the sidebar; one click on a domain saves the label and moves on.
   download; it is saved as `dbt/seeds/labeled_sample_annotated.csv` for the accuracy
   test.
 
-**Rubric** (how to choose `my_domain`)
+**Rubric v2** (how to choose `my_domain`; refined 2026-12-25 after the first pass, see
+"Rubric history" below)
+
+**The question to answer:** *what would a learner browse for to find this resource?*
+Choose the **one** domain whose learners would want it. Judge by the main topic, what a
+reader learns, not by the tools it uses or the field it is applied to.
+
 1. Read the title and description. Open the url only if they are not enough.
-2. Choose the **one** domain a learner would browse to study what this resource
-   teaches. Judge by the main topic, not by the tools it uses.
+2. Find the main topic in the table. If it is not there, check the grey areas.
+3. If two domains fit, choose the one a learner is **most likely to search**, and write
+   the other in `note`.
+4. Choose `none` only when no learner of the four domains would want it as learning
+   material.
 
-| Value | Choose when the main topic is | Examples from the sample |
+| Value | Main topic | Examples (not from the sample) |
 | --- | --- | --- |
-| `data_ai` | data engineering, analytics, machine learning, AI engineering | an LLM fine-tuning paper; a hate speech detection model; a Hadoop indexing paper |
-| `devops` | software delivery, testing and release, infrastructure, cloud operations, security operations | an AWS CI/CD pipeline repo; a Terraform module; a DDoS traceback paper |
-| `pm` | product management: discovery, requirements (PRDs), roadmaps, prioritization, go-to-market | a PRD-generator skill; a PM field guide repo |
-| `ux` | user experience, interface and interaction design, user studies of how people use technology | a participatory design paper; a UI-polishing skill |
-| `none` | none of the four | a robotics manipulation paper; wireless network coding theory; synthetic biology |
+| `data_ai` | data engineering, analytics, machine learning, deep learning, NLP, computer vision, AI engineering | a SQL query-optimization tutorial; a paper on a new speech-recognition model; a repo of LLM agent examples |
+| `devops` | software delivery, testing and release, infrastructure, cloud and network operations, reliability, security operations | a Kubernetes operator; a paper on TCP congestion control in data centers; a phishing-detection toolkit for security teams |
+| `pm` | product management: discovery, requirements (PRDs), roadmaps, prioritization, metrics, go-to-market | a template pack for sales-led product launches; a guide to running customer interviews |
+| `ux` | user experience, interface and interaction design, accessibility, user research and studies of how people use technology | a Figma accessibility plugin; an eye-tracking study of how people read menus |
+| `none` | none of the four | a crop-yield field study; a proof about prime numbers; drone hardware design |
 
-3. Tie-breakers:
-   - **A tool aimed at one profession belongs to that profession.** An AI skill that
-     writes PRDs is `pm`, not `data_ai`.
-   - **ML applied in another field is `data_ai`** when the paper's contribution is
-     the model or method (e.g. medical image segmentation). It is `none` when ML is
-     only a minor tool and the paper is about the other field.
-   - **A user study is `ux`** even when the system studied is an AI system, if the
-     paper is about how people use or trust it.
-   - **Software engineering research** (testing, refactoring, program repair) is
-     `devops`, unless the contribution is a new ML model (then `data_ai`).
-   - **Text not in English:** translate it in the browser, then label as usual.
-4. If still unsure, pick the best fit and write the reason in `note` (e.g. "MLOps, could
-   be devops"). Don't leave `my_domain` empty.
-5. Don't look up the pipeline's answer until all 112 are labeled.
+**Grey areas**
+
+| Grey area | Choose | Examples (not from the sample) |
+| --- | --- | --- |
+| ML applied in another field (medicine, biology, finance, cities) | `data_ai` if a learner would read it to learn an ML or data method; `none` if it is mainly about the other field and ML is only a tool | a new model for tumor detection in MRI → `data_ai`; a clinical trial that used an off-the-shelf model to sort patients → `none` |
+| Computer vision, NLP, robot learning | `data_ai` when the contribution is a learning method; `none` for robot hardware, mechanics or control without learning | a training method for drone navigation → `data_ai`; a gripper design → `none` |
+| Networking, distributed systems, wireless | `devops` when it is about building, running or tuning systems (performance, reliability, deployment, monitoring); `none` for communication or information theory | load balancing for 5G core services → `devops`; a capacity bound for a channel code → `none` |
+| Security | `devops` for securing and operating systems (attacks, defenses, detection, incident response); `none` for pure cryptography or maths | a phishing-detection pipeline → `devops`; a new proof about an encryption scheme → `none` |
+| HCI and user studies | `ux` when the subject is how people use, perceive or trust an interface or product; `none` for social behavior with no interface or design question | a study of how older adults use a voice assistant → `ux`; a survey of political opinions on social media → `none` |
+| Visualization | `ux` when it is about designing visuals for people (readability, interaction); `data_ai` when it is about analysis or the data methods behind it | a study of which chart types people misread → `ux`; a library to compute dashboard aggregates → `data_ai` |
+| Theory (logic, algorithms, maths) | `none`, unless it is clearly aimed at one of the four practices | graph theory proof → `none`; an algorithm to speed up SQL joins → `data_ai` |
+| Tools for a profession (AI agents, skills, templates) | the profession served; `data_ai` only when the tool is for building AI or data systems | an AI skill that drafts PRDs → `pm`; an AI skill that audits accessibility → `ux`; a framework for building agents → `data_ai` |
+| Software engineering research (testing, refactoring, program repair, code review) | `devops`, unless the contribution is a new ML model (then `data_ai`) | a study of flaky tests in CI → `devops`; a new code-generation model → `data_ai` |
+
+**Always**
+- Text not in English: translate it in the browser, then label as usual.
+- If still unsure, pick the best fit and write why in `note` (e.g. "MLOps, could be
+  devops"). Don't leave `my_domain` empty.
+- Don't look up the pipeline's answer until all rows are labeled.
+
+**Rubric history**
+- **v1 (2026-12-24):** domain table with five tie-breakers. The first labeling pass
+  (112 rows) used it. Agreement with the pipeline was 83/112 (74.1%), uneven by
+  position (62%, 90%, 83%, 60% in sections of 29, 29, 29, 25 rows), and 19 of the 29
+  mismatches were `none` labels. This was treated as a test of the rubric: v1 left
+  grey areas undefined, so the same kind of resource could get different labels.
+- **v2 (2026-12-25):** adds the guiding question, the grey-area table and examples
+  from outside the sample (so no sample row is decided in advance). The grey areas
+  come from the domain definitions and the kinds of resources that were hard to
+  label, not from the pipeline's answers, so the test doesn't measure the pipeline
+  against itself.
+
+**Review pass.** All 112 rows are reviewed with v2 in the app's review mode, which
+shows the first-pass label and note but never the pipeline's answer. Confirming or
+changing a row sets `reviewed_at`. The first pass is kept unchanged in
+`LABELED_SAMPLE_ANSWERS_PASS1` and `dbt/seeds/labeled_sample_annotated_pass1.csv`.
 
 **How a match is counted.** A row is correct when `my_domain` is **any** of the
 domains the pipeline tagged (`domains` array), not only the top domain (decision log,
@@ -866,6 +897,10 @@ doesn't measure how many in-scope resources were wrongly left out. With 25 rows 
 domain, each domain's accuracy has a wide margin of error (about ±15 points); with 12
 syllabi, the AI figure is an indication only. Because of the fixed split, the overall
 figure weights GitHub more than its share of the catalog.
+- **One labeler.** Labeling practice is for two or more people to label the same rows
+  independently and to measure how often they agree (inter-annotator agreement, e.g.
+  Cohen's kappa); disagreements then show where the rubric is unclear. learningPath is
+  a one-person team, so every row has a single label. The first-pass cosidered testing the rebric.
 
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.
