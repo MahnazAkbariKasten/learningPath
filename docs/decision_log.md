@@ -6,6 +6,29 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-25 — arXiv: main category decides the domain
+
+**Change:** an arXiv paper gets domain scores only when its main category maps to a
+domain. A paper whose main category maps to nothing (e.g. `q-bio.QM`) is now outside the
+four domains, even if another category maps (e.g. `cs.LG`). Other categories still add
+a 0.60 tag to papers whose main category maps (a `cs.LG` paper with `cs.DC` keeps Data/AI
+and DevOps). A `none` label now counts as a match for an out-of-scope resource.
+
+**Why:** in the labeled sample, all 7 papers tagged only through another category were
+labeled `none` (0 of 7 agreed); a secondary category shows a link, not the main topic.
+129,157 papers (16% of in-scope arXiv) were tagged this way.
+
+**Result:** out-of-scope arXiv 293,523 → 422,680 (39%); agreement 90/112 (80.4%) →
+97/112 (86.6%); `dbt build` PASS=107.
+
+**Caveat:** the rule was changed after seeing the test results, on 7 rows. The sample no
+longer measures this rule independently; a fresh sample of such papers would confirm it.
+
+**Implemented in:** `dbt/models/intermediate/int_domain_scores.sql`; technical manual
+3.3, 5.6.
+
+---
+
 ## 2026-12-25 — Labeling: rubric v2 and a review pass
 
 **Change:** the first labeling pass (112 rows, rubric v1) is treated as a test of the

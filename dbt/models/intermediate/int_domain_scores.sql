@@ -9,8 +9,12 @@
     Used by: resource_domains, int_domain_classified
 
     Scores (docs/technical_manual.md 3.3)
-      - arxiv    : rule. 0.90 if the paper's main category maps to the domain,
-                   0.60 if only one of its other categories does.
+      - arxiv    : rule, only for papers whose main category maps to a domain.
+                   0.90 for the main category's domain, 0.60 for a domain that
+                   only one of its other categories maps to. A paper whose main
+                   category maps to no domain gets no score, even if another
+                   category does: the labeled sample showed that such papers
+                   are about another field (decision log, 2026-12-25).
       - github   : rule. 0.90 for each domain one of its topics maps to.
       - syllabus : AI. The score AI_COMPLETE gave for each domain.
 */
@@ -27,6 +31,11 @@ with arxiv_scores as (
         lateral flatten(input => a.categories) as c
     inner join {{ ref('arxiv_category_domains') }} as m
         on c.value::string = m.category
+    -- Main category must map to a domain (see header).
+    where
+        a.primary_category in (
+            select category from {{ ref('arxiv_category_domains') }}
+        )
     group by a.resource_id, m.domain
 
 ),

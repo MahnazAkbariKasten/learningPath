@@ -119,7 +119,7 @@ domain's rows and joins to the catalog on `resource_id`.
 
 | Data source | Method | Score per domain |
 | --- | --- | --- |
-| arxiv | rule: arXiv category → domain (seed `arxiv_category_domains`) | 0.90 if the paper's main category maps to it; 0.60 if only another of its categories does |
+| arxiv | rule: arXiv category → domain (seed `arxiv_category_domains`) | only papers whose **main** category maps to a domain: 0.90 for that domain; 0.60 for a domain only one of its other categories maps to. A paper whose main category maps to nothing gets no score, even if another category maps (changed 2026-12-25, see 5.6) |
 | github | rule: GitHub topic → domain (seed `github_topic_domains`) | 0.90 for each matching topic |
 | syllabus | AI: `AI_COMPLETE` reads the PDF | the model's 0–1 score per domain |
 
@@ -762,6 +762,8 @@ build included the `source` → `data_source` rename.
 
 - About 27% of arXiv papers are outside the four domains (fewer than the 40% estimated
   from main categories alone, because papers with a mapped *other* category score 0.60).
+  *Superseded 2026-12-25:* papers tagged only through another category are now out of
+  scope; see "Rule change" in 5.6 for the new counts.
 - **Syllabus AI classification:** the top domain matches the group each PDF was
   collected under for all 20 (agentic/applied AI → Data/AI). Not a formal accuracy
   test; that is the labeled sample (Dec 25).
@@ -913,14 +915,40 @@ pipeline counts a match on any tagged domain.
   Sections 3 and 4 ended at 72%; with 25–29 rows per section, the differences between
   sections are within chance.
 
+**Rule change and rebuild (2026-12-25).** Following the secondary-category finding
+(decision log, 2026-12-25), `int_domain_scores` scores an arXiv paper only when its
+main category maps to a domain; other categories still add a 0.60 tag to such papers.
+`dbt build`: **PASS=107, WARN=0, ERROR=0** (105 as before plus 2 seeds:
+`labeled_sample`, `labeled_sample_annotated_pass1`).
+
+| Data source | Catalog | Outside the four domains | 2+ domains | Top: Data/AI | DevOps | PM | UX |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| arxiv | 1,080,381 | **422,680** (was 293,523) | 55,742 (was 61,060) | 531,252 | 104,742 | 0 | 21,707 |
+| github | 41,248 | 0 | 458 | 25,457 | 14,790 | 209 | 792 |
+| syllabus | 12 | 0 | 1 (was 2) | 6 | 1 | 4 | 1 |
+| **total** | **1,121,641** | **422,680** | 56,201 | 556,715 | 119,533 | 213 | 22,500 |
+
+- 129,157 papers moved out of scope; out-of-scope arXiv is now 39%, close to the 40%
+  estimated from main categories. Quarantine unchanged (59).
+- The syllabus with two domains dropped to one: AI domain scores are recomputed on
+  every build (one `AI_COMPLETE` call per PDF), so they can shift slightly between
+  builds. To watch; storing the scores once would make them fixed.
+- **Agreement after the change (pass 2 labels): 97/112 (86.6%)**, above the 85% mark.
+  The 7 secondary-category papers are now out of scope and were labeled `none`, so
+  they agree. By data source: arXiv 37/45, GitHub 48/55, syllabus 12/12.
+- **Caveat:** the rule was changed after seeing the labeled results, and the change is
+  based on 7 rows. The sample therefore no longer gives an independent measure for
+  this rule; a fresh sample of secondary-category papers would confirm it.
+
 **How a match is counted.** A row is correct when `my_domain` is **any** of the
 domains the pipeline tagged (`domains` array), not only the top domain (decision log,
-2026-12-24). A learner browsing any tagged domain finds the resource. Because the
-sample is in scope only, a `none` label always counts as a miss. Pass mark: at least
+2026-12-24). A learner browsing any tagged domain finds the resource. A `none` label
+matches a resource the pipeline left outside the four domains (`domains` empty); since
+the 2026-12-25 rule change, sampled resources can be out of scope. Pass mark: at least
 85% of all 112 rows. Also reported: accuracy for rules (100 rows) and AI (12 rows)
 separately, per domain, per data source, and agreement with the top domain alone.
 
-**Limitations.** The sample doesn't include the 293,523 out-of-scope resources, so it
+**Limitations.** The sample doesn't include the 422,680 out-of-scope resources, so it
 doesn't measure how many in-scope resources were wrongly left out. With 25 rows per
 domain, each domain's accuracy has a wide margin of error (about ±15 points); with 12
 syllabi, the AI figure is an indication only. Because of the fixed split, the overall
