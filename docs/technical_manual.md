@@ -885,6 +885,34 @@ shows the first-pass label and note but never the pipeline's answer. Confirming 
 changing a row sets `reviewed_at`. The first pass is kept unchanged in
 `LABELED_SAMPLE_ANSWERS_PASS1` and `dbt/seeds/labeled_sample_annotated_pass1.csv`.
 
+**Results (2026-12-25).** Checks: 112 rows, all reviewed, all labels valid, and the
+downloaded file matches `LABELED_SAMPLE_ANSWERS` row for row. Agreement with the
+pipeline counts a match on any tagged domain.
+
+| Section (rows) | Labels changed in review | Pass 1 agreement | Pass 2 agreement | Pass 2 `none` |
+| --- | --- | --- | --- | --- |
+| 1 (1–29) | 11 | 18 (62%) | 26 (90%) | 1 |
+| 2 (30–58) | 3 | 26 (90%) | 25 (86%) | 4 |
+| 3 (59–87) | 5 | 24 (83%) | 21 (72%) | 6 |
+| 4 (88–112) | 6 | 15 (60%) | 18 (72%) | 6 |
+| **Total (112)** | **25** | **83 (74.1%)** | **90 (80.4%)** | **17** |
+
+- Most frequent changes: `data_ai` → `pm` (5, AI tools for product managers) and
+  `none` → `data_ai` (4). Agreement on the top domain alone: 89.
+- Pass 2 by data source: arXiv 30/45, GitHub 48/55, syllabus 12/12. By the pipeline's
+  top domain: Data/AI 24/31, DevOps 17/26, PM 25/29, UX 24/26.
+- Pass 2 is below the 85% mark. **17 of the 22 misses are `none` labels**; the other 5
+  are a different domain.
+- **Secondary-category papers:** 7 sample papers are tagged only through a secondary
+  arXiv category (score 0.60), with a main category outside the four domains
+  (`cs.AR`, `q-bio.QM`, `eess.IV`, `cs.IT`, `q-fin.TR`, `cs.DS`, `cs.CC`). All 7 were
+  labeled `none`: 0 of 7 agree. The catalog has 129,157 such papers (16% of in-scope
+  arXiv). Seven rows is a small sample, but it is consistent with the rule's logic: a
+  secondary category shows a link, not the paper's main topic.
+- Section 1 rose from 62% to 90% after review, so the rubric refinement mattered there.
+  Sections 3 and 4 ended at 72%; with 25–29 rows per section, the differences between
+  sections are within chance.
+
 **How a match is counted.** A row is correct when `my_domain` is **any** of the
 domains the pipeline tagged (`domains` array), not only the top domain (decision log,
 2026-12-24). A learner browsing any tagged domain finds the resource. Because the
