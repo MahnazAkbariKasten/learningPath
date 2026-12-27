@@ -6,6 +6,27 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-26 — Curator agent v2: learning to use a tool is learning
+
+**Change:** the learning resource check publishes established tools, frameworks,
+libraries and platforms that practitioners in the four domains learn to use, as well as
+material made to teach. It rejects personal or portfolio projects, clones of existing
+apps, personal configs, empty repos and software unrelated to the four domains. The
+prompt was rewritten and `agent_version` raised to `curator_agent_v2`. A new agent
+version re-decides only resources the AI decided before; SQL-rule decisions don't depend
+on the prompt and are not repeated.
+
+**Why:** v1 asked for "something a learner would use to learn" and the model rejected
+548 of 633 (87%), mostly tools such as SeaweedFS or a Terraform provider. That was
+inconsistent: only repos with a sampled README reach the AI, so the same kind of tool
+repo was rejected when sampled and published by rule when not.
+
+**Result:** 332 published, 301 rejected (was 85 / 548). v1 decisions stay in the log.
+
+**Implemented in:** `agent/curator_agent.sql`; technical manual 6 (runs 5–8).
+
+---
+
 ## 2026-12-26 — Curator agent: names, scope and runtime
 
 **Change 1, names: a decision is an action plus a reason.** The proposal listed four

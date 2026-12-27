@@ -49,7 +49,8 @@ as
 $$
 declare
     run_id string default uuid_string();
-    agent_version string default 'curator_agent_v1';
+    -- v2 (2026-12-26): learning to use a relevant tool counts as learning.
+    agent_version string default 'curator_agent_v2';
     ai_model string default 'claude-haiku-5-5';
     summary variant;
 begin
@@ -71,7 +72,7 @@ begin
     ),
 
     last_decision as (
-        select resource_id, input_hash
+        select resource_id, input_hash, decided_by, agent_version
         from BOOTCAMP.LEARNINGPATH.AGENT_ACTION_LOG
         qualify row_number() over (
             partition by resource_id order by created_at desc
@@ -118,7 +119,14 @@ begin
     from catalog as c
     left join last_decision as l
         on c.resource_id = l.resource_id
-    where l.input_hash is null or l.input_hash != c.input_hash;
+    -- Decide again when the inputs changed, or when the AI decided last
+    -- time under another agent version (e.g. a new prompt). SQL-rule
+    -- decisions don't depend on the prompt, so a new version alone doesn't
+    -- repeat them.
+    where l.input_hash is null
+        or l.input_hash != c.input_hash
+        or (l.decided_by = 'ai_complete'
+            and l.agent_version != :agent_version);
 
     -- Dry run: what would happen, without AI calls or writes.
     if (DRY_RUN) then
@@ -140,12 +148,23 @@ begin
         resource_id,
         try_parse_json(ai_complete(
             :ai_model,
-            'You review entries for a catalog of learning resources (courses, '
-            || 'tutorials, papers, repos that teach a skill) in data/AI, DevOps, '
-            || 'product management and UX. Decide if this entry is a learning '
-            || 'resource: something a learner would use to learn. Software '
-            || 'products, apps, configs or personal projects with no teaching '
-            || 'purpose are not. Answer in JSON.'
+            'You review entries for learningPath, a catalog of learning '
+            || 'resources in four domains: data/AI (data engineering, '
+            || 'analytics, machine learning, AI engineering), DevOps (software '
+            || 'delivery, infrastructure, cloud operations, security '
+            || 'operations), product management, and UX design. Decide '
+            || 'whether a learner in one of these domains would use this '
+            || 'entry to learn. Learning to use a relevant tool counts as '
+            || 'learning. is_learning_resource is true for: material made to '
+            || 'teach (courses, tutorials, papers, guides, example code, '
+            || 'curated lists); and established tools, frameworks, libraries '
+            || 'or platforms that practitioners in these domains learn to use '
+            || '(e.g. a Terraform provider, a distributed storage system, an '
+            || 'ML library, a product management or design tool). It is false '
+            || 'for: personal or portfolio projects and clones of existing '
+            || 'apps, dotfiles or personal configs, empty or placeholder repos, '
+            || 'and software unrelated to the four domains (e.g. a game). '
+            || 'Answer in JSON.'
             || '\nTitle: ' || title
             || '\nDescription: ' || coalesce(description, '(none)')
             || '\nData source: ' || data_source

@@ -1058,6 +1058,49 @@ published under their arXiv category name, as decided on 2026-12-24.
 - **Safety:** the agent only writes to tables inside Snowflake; it takes no external
   actions.
 
+**Build and test runs (2026-12-26)**
+
+| Step | What was run | Result |
+| --- | --- | --- |
+| 1 | `dbt build` (catalog column renamed `is_domain_unclear`) | **PASS=113, WARN=0, ERROR=0** |
+| 2 | `agent/setup_agent_tables.sql`, then `agent/curator_agent.sql` | 4 tables created, all empty; procedure `RUN_CURATOR_AGENT` created. Re-running the table script changes nothing (`CREATE ... IF NOT EXISTS`). |
+| 3 | `CALL RUN_CURATOR_AGENT(TRUE)` (dry run) | candidates by outcome: `SOURCE_RULE` 1,120,883; `EXTRACTION_UNCERTAIN` 125; learning resource check (AI) 633; `DOMAIN_UNCLEAR` 0. Total 1,121,641 = the catalog. Nothing written (all four tables still 0 rows), no AI calls. |
+| 4 | `CALL RUN_CURATOR_AGENT()` (full run, `curator_agent_v1`) | `PUBLISH` / `SOURCE_RULE` 1,120,883; `SEND_TO_REVIEW` / `EXTRACTION_UNCERTAIN` 125; learning resource check: `PUBLISH` / `AI_APPROVED` 85, `REJECT` / `NOT_A_LEARNING_RESOURCE` 548. Check: every catalog resource has exactly one outcome (0 exceptions). |
+
+**Finding from run 4: the AI rejected 548 of 633 (87%).** All 548 are GitHub repos
+(the one syllabus checked was published). The explanations are consistent: the repos
+are software tools, libraries or products (e.g. `seaweedfs/seaweedfs`, a Terraform
+provider, `opf/openproject`), not material made to teach. The prompt asks for
+"something a learner would use to learn", and the model reads that strictly. This
+exposes an inconsistency: a GitHub repo is only checked by AI when its README was
+sampled, so the same kind of tool repo is rejected when sampled and published by rule
+(`SOURCE_RULE`) when not. **Decided:** learning to use a tool relevant to a domain is
+learning, so such tools are published (decision log, 2026-12-26, "Curator agent v2").
+The prompt was rewritten and the version raised to `curator_agent_v2`.
+
+| Step | What was run | Result |
+| --- | --- | --- |
+| 5 | `CALL RUN_CURATOR_AGENT(TRUE)` after the v2 change | candidates: only the 633 resources the AI decided under v1. SQL-rule decisions are not repeated, because they don't depend on the prompt. |
+| 6 | `CALL RUN_CURATOR_AGENT()` (v2) | learning resource check: `PUBLISH` / `AI_APPROVED` 332 (was 85), `REJECT` / `NOT_A_LEARNING_RESOURCE` 301 (was 548) |
+| 7 | `CALL RUN_CURATOR_AGENT()` again, no changes | 0 decisions: unchanged resources are not decided twice |
+| 8 | `sql/demo_domain_unclear_record.sql` | demo record (PM 0.55, UX 0.55) → `SEND_TO_REVIEW` / `DOMAIN_UNCLEAR`, `decision_step` = `domain_score_check`, `decided_by` = `sql_rule`, one open `REVIEW_QUEUE` task; then the record, its decision and its task were deleted (1 row each) |
+
+v1 → v2 for the examples discussed: `seaweedfs/seaweedfs`,
+`selectel/terraform-provider-selectel`, `kubernetes-sigs/bom`, `nuvo/orca` and
+`opf/openproject` changed from `REJECT` to `PUBLISH`. `fussek/Pinterest_Clone` (portfolio
+clone) and `4bh1nav/ProgressView` (mobile UI widget) stay `REJECT`. v2 rejections are
+mostly personal projects and app clones (chat apps, a movie-ticket app), software unrelated
+to the four domains (an Ethereum registry, a hobby programming language) and mobile UI
+components. A few are borderline and fit a later review: research code for a paper, a
+Helm chart for a recipe app, a connector for a PM tool. Both versions stay in
+`agent_action_log`, so they can be compared.
+
+**Current state (after run 8):** `PUBLISH` / `SOURCE_RULE` 1,120,883; `PUBLISH` /
+`AI_APPROVED` 332; `REJECT` / `NOT_A_LEARNING_RESOURCE` 301; `SEND_TO_REVIEW` /
+`EXTRACTION_UNCERTAIN` 125 (open tasks). Total 1,121,641; every catalog resource has
+exactly one outcome. All three actions and both main review reasons have appeared in the
+log (`DOMAIN_UNCLEAR` through the demo).
+
 ## 7. Streamlit app
 - Runs as Streamlit in Snowflake with the owner's rights; queries only the catalog,
   review, log, and quality tables.

@@ -19,7 +19,8 @@
                              sent to review
       - is_domain_unclear    in scope, but top score below
                              var('low_confidence_threshold'): the curator agent
-                             sends it to a person (SEND_TO_REVIEW / DOMAIN_UNCLEAR)
+                             sends it to a person
+                             (SEND_TO_REVIEW / DOMAIN_UNCLEAR)
       - arxiv_category_name  arXiv's name for the paper's main category
 */
 
