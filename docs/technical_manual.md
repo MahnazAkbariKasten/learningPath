@@ -964,7 +964,10 @@ figure weights GitHub more than its share of the catalog.
 - **One labeler.** Labeling practice is for two or more people to label the same rows
   independently and to measure how often they agree (inter-annotator agreement, e.g.
   Cohen's kappa); disagreements then show where the rubric is unclear. learningPath is
-  a one-person team, so every row has a single label. The first-pass cosidered testing the rebric.
+  a one-person team, so every row has a single label. The first pass was considered a
+  test of the rubric. The first-pass/review comparison measures consistency within one
+  labeler, not between labelers, and seeing the earlier answer in review can anchor it.
+  A second labeler is the first improvement if the test is repeated.
 
 ## 6. Curator agent
 - **Input:** new or changed rows in `dim_resource_catalog`.
