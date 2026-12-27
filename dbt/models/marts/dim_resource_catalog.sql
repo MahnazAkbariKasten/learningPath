@@ -35,7 +35,7 @@ select
     c.domain_confidence,
     c.classification_method,
     c.in_domain_scope,
-    c.is_domain_ambiguous,
+    c.is_domain_unclear,
     c.arxiv_category_name,
     q.extraction_confidence,
     case

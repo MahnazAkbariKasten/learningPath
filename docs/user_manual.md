@@ -49,10 +49,11 @@ Find learning resources.
 ### 4.2 Review Queue
 For reviewers. It lists resources the Curator flagged instead of publishing.
 
-| Reason | What it means |
-| --- | --- |
-| `ROUTE_TO_REVIEW` | Extracted details (cost, hours, level) may be wrong |
-| `CATEGORY_AMBIGUOUS` | The system isn't confident which domain the resource belongs to |
+| Reason | What it means | What you do |
+| --- | --- | --- |
+| `DOMAIN_UNCLEAR` | The system isn't confident which domain the resource belongs to | Pick the domain |
+| `EXTRACTION_UNCERTAIN` | Extracted details (cost, hours, format, level) may be wrong | Check them against the source file |
+| `AI_ANSWER_UNREADABLE` | The Curator's AI check gave no usable answer | Decide whether to publish or reject |
 
 To review a resource:
 1. Open the task to see the resource, the Curator's evidence, and the source file.
@@ -64,7 +65,7 @@ The history of every Curator decision:
 - When it ran
 - The resource it looked at
 - The evidence it used
-- Its decision (publish / review / ambiguous / reject)
+- Its decision: the action (publish / send to review / reject) and the reason
 - The action it took and the outcome
 
 Use it to understand why a resource was or wasn't published.

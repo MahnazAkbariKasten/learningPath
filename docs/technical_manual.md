@@ -157,7 +157,7 @@ them from one place.
 - The highest-scoring domain is also recorded as `top_domain`.
 - A near tie between two domains is not a problem: both are tagged.
 - Only **low confidence** (`top_domain` score below the **low-confidence
-  threshold**) sends a resource to review as `CATEGORY_AMBIGUOUS`.
+  threshold**) sends a resource to review (`SEND_TO_REVIEW` / `DOMAIN_UNCLEAR`).
 - Threshold values (decided 2026-12-24, set in `dbt/dbt_project.yml` `vars`): a domain
   is tagged from a score of **0.50** (`domain_tag_threshold`); low confidence is a top
   score below **0.60** (`low_confidence_threshold`, as the instructor suggested). To be
@@ -770,11 +770,11 @@ build included the `source` → `data_source` rename.
 - 124 catalog resources have extraction confidence between 0.55 and 0.80
   (`extraction_trust = 'review'`): 113 GitHub READMEs and 11 of the 12 syllabi in the
   catalog. For 123 the weakest score is `format` (0.57–0.78); for 1 it is hours
-  (0.78). The agent will send these to review (`ROUTE_TO_REVIEW`).
+  (0.78). The agent will send these to review (`SEND_TO_REVIEW` / `EXTRACTION_UNCERTAIN`).
 
 **Observations to act on**
 - **No resource is unclear.** Rule scores are 0.90 or 0.60, never below the 0.60
-  threshold, and the syllabus AI scores are 0.90–1.00. `CATEGORY_AMBIGUOUS` therefore
+  threshold, and the syllabus AI scores are 0.90–1.00. `DOMAIN_UNCLEAR` therefore
   never fires with current data and thresholds.
 - **8 of 20 syllabi are quarantined** by rule (c), for a low hours, format or price
   score (e.g. DataCamp price 0.32, AI Makerspace format 0.47).
@@ -970,19 +970,90 @@ figure weights GitHub more than its share of the catalog.
   A second labeler is the first improvement if the test is repeated.
 
 ## 6. Curator agent
+
+**What it is for.** After `dbt build`, `dim_resource_catalog` holds the resources that
+passed the row-level rules. Passing means nothing is obviously broken; it does not mean
+a resource should be shown to learners. Three questions remain: is the domain clear, is
+the AI extraction trustworthy enough, and is it a learning resource at all (a repo
+tagged `machine-learning` can be an inventory app or homework). The curator agent
+answers them for each resource with **exactly one decision**, records why, and writes
+only to Snowflake tables.
+
+**Decision = action + reason.** The action is what the agent does (a verb); the reason
+is why (a situation). Each reason belongs to exactly one action.
+
+| Action | Reason | When | Example from the data | Written to |
+| --- | --- | --- | --- | --- |
+| `PUBLISH` | `SOURCE_RULE` | fields come from source rules | an arXiv paper; a GitHub repo without a README | `catalog_published` |
+| `PUBLISH` | `AI_APPROVED` | the AI judged it a learning resource | a README-sampled tutorial repo | `catalog_published` |
+| `SEND_TO_REVIEW` | `DOMAIN_UNCLEAR` | top domain score from 0.50 to below 0.60 | demo record tagged PM and UX, each 0.55 | `review_queue` |
+| `SEND_TO_REVIEW` | `EXTRACTION_UNCERTAIN` | extraction confidence 0.55–0.80, or none | a syllabus with format score 0.57 | `review_queue` |
+| `SEND_TO_REVIEW` | `AI_ANSWER_UNREADABLE` | the AI's JSON answer couldn't be read | none expected; the safety net | `review_queue` |
+| `REJECT` | `NOT_A_LEARNING_RESOURCE` | the AI judged it not learning material | `stemword/php-inventory-management-system` | `catalog_rejected` |
+
+A log row reads as a sentence: "`SEND_TO_REVIEW` because `DOMAIN_UNCLEAR`". In
+`review_queue` every task has the action `SEND_TO_REVIEW`; its `reason` tells the
+reviewer what to do: `DOMAIN_UNCLEAR` → pick the domain; `EXTRACTION_UNCERTAIN` → check
+price, hours, format and level against the source file. Keeping the two reasons apart
+also shows which part of the pipeline needs work: the classifier or the extraction.
+
+Every decision adds one row to `agent_action_log`. Besides the action, the reason and
+the evidence, each row says exactly what decided it, so later phases can add checks or
+models without mixing their decisions up:
+
+| Column | Values | Example |
+| --- | --- | --- |
+| `decision_step` | `domain_score_check`, `extraction_confidence_check`, `field_source_check`, `learning_resource_check` | a syllabus with format score 0.57 → `extraction_confidence_check` |
+| `decided_by` | `sql_rule` (a fixed rule in the procedure) or `ai_complete` (Cortex `AI_COMPLETE`) | an arXiv paper → `sql_rule` |
+| `model` | the model when `decided_by = ai_complete`, else empty | `claude-haiku-5-5` |
+| `agent_version` | version of the decision logic; raised whenever steps, thresholds, model or prompt change | `curator_agent_v1` |
+| `ai_explanation` | the model's own words, when it decided | "a software library, not a resource whose purpose is to teach" |
+
+The app's Agent Log page and the demo read from this table.
+
+**Approach: cheap checks first, AI last.** For each resource, in order; **the first
+match wins**:
+1. **Domain score check** (SQL rule): top domain score below 0.60 → `SEND_TO_REVIEW` /
+   `DOMAIN_UNCLEAR`. Because a
+   domain is tagged only from 0.50, this covers scores from 0.50 to below 0.60; below
+   0.50 a resource has no domain and is out of scope, not unclear. No real resource
+   triggers it today, so a demo record shows it (`sql/demo_domain_unclear_record.sql`).
+2. **Extraction confidence check** (SQL rule): AI-extracted fields with confidence
+   0.55–0.80, or with no confidence at all → `SEND_TO_REVIEW` / `EXTRACTION_UNCERTAIN`.
+3. **Field source check** (SQL rule): fields from source rules → `PUBLISH` /
+   `SOURCE_RULE`.
+4. **Learning resource check** (Cortex `AI_COMPLETE`, model `claude-haiku-5-5`):
+   otherwise (AI-extracted and trusted) the model reads the title, description and
+   extracted fields and answers in a fixed JSON format: a learning resource →
+   `PUBLISH` / `AI_APPROVED`; not one → `REJECT` / `NOT_A_LEARNING_RESOURCE`, with its
+   explanation saved.
+5. AI answer that can't be read → `SEND_TO_REVIEW` / `AI_ANSWER_UNREADABLE`; an unclear
+   AI answer never publishes.
+
+Example of "first match wins" (the scores are example values; the thresholds stay
+0.50, 0.60 and 0.80): a syllabus with top domain score 0.55 *and* format score
+0.57 gets only `DOMAIN_UNCLEAR`. The domain comes first because without one the resource
+can't be listed anywhere; the reviewer still sees all the evidence, including the weak
+format score, and can fix both at once.
+
+The SQL rules come first because they are free and predictable; the AI handles only
+the judgment rules can't make.
+
+**Which resources the AI sees (decided 2026-12-26, option A).** Only resources whose
+fields came from AI and are trusted: 633 of 1,121,641 on the first run (GitHub repos with
+a sampled README, and syllabi), then only new or changed ones. Resources described by
+source rules (arXiv papers, GitHub repos without a README) are published by rule, and
+the log says so. Sending all 1.12M to the AI (option B) would mean over a million calls,
+hours and high cost on every full run. Out-of-scope arXiv papers (422,680) are
+published under their arXiv category name, as decided on 2026-12-24.
+
+**Specification**
 - **Input:** new or changed rows in `dim_resource_catalog`.
 - **Evidence collected:** extracted fields and confidence, domain confidence and
-  method, source, quality status.
+  method, data source, quality status.
 - **Runs only** after `dbt build` succeeds (catalog-level tests passed).
-- **Decision rules**, in order (see the decision flow in `high_level_design.md` 3.6):
-  1. Domain confidence low (top domain score below the low-confidence threshold) →
-     `CATEGORY_AMBIGUOUS`. A near tie is not ambiguous; both domains are tagged.
-  2. Extraction confidence borderline → `ROUTE_TO_REVIEW`
-  3. Otherwise an LLM (Cortex `AI_COMPLETE`, structured output) decides:
-     relevant and consistent → `PUBLISH`; off-topic or not a learning resource →
-     `REJECT` with a reason
-  4. LLM output that can't be parsed → `ROUTE_TO_REVIEW` (never publish)
-- **Actions:** insert into the matching table (see 3.4).
+- **Decision rules:** steps 1–5 above.
+- **Output:** insert into the matching table (see 3.4).
 - **Logging:** one `agent_action_log` row per decision, including the evidence JSON.
 - **Safety:** the agent only writes to tables inside Snowflake; it takes no external
   actions.

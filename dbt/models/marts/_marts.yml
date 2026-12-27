@@ -26,8 +26,8 @@ models:
         description: False for items outside the four domains (shown under their arXiv category).
         tests:
           - not_null
-      - name: is_domain_ambiguous
-        description: In scope but best score below the low-confidence threshold (CATEGORY_AMBIGUOUS).
+      - name: is_domain_unclear
+        description: In scope but best score below the low-confidence threshold; the curator agent sends it to review (DOMAIN_UNCLEAR).
         tests:
           - not_null
       - name: extraction_trust

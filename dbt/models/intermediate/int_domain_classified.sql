@@ -17,9 +17,9 @@
                              (e.g. an arXiv robotics paper); such items stay in
                              the catalog under their arXiv category and are not
                              sent to review
-      - is_domain_ambiguous  in scope, but top score below
-                             var('low_confidence_threshold'): the agent sends it
-                             to a person (CATEGORY_AMBIGUOUS)
+      - is_domain_unclear    in scope, but top score below
+                             var('low_confidence_threshold'): the curator agent
+                             sends it to a person (SEND_TO_REVIEW / DOMAIN_UNCLEAR)
       - arxiv_category_name  arXiv's name for the paper's main category
 */
 
@@ -76,7 +76,7 @@ select
     coalesce(
         b.domain_confidence < {{ var('low_confidence_threshold') }},
         false
-    ) as is_domain_ambiguous,
+    ) as is_domain_unclear,
     n.arxiv_category_name
 from {{ ref('int_resources_unified') }} as u
 left join best as b on u.resource_id = b.resource_id

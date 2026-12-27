@@ -6,6 +6,48 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-26 — Curator agent: names, scope and runtime
+
+**Change 1, names: a decision is an action plus a reason.** The proposal listed four
+decision names that mixed actions and reasons (`ROUTE_TO_REVIEW` names an action,
+`CATEGORY_AMBIGUOUS` a reason). The project now uses three actions (verbs) and six
+reasons (situations), each reason belonging to one action, in all documents and code;
+the proposal is kept as submitted.
+
+| Proposal name | Action / reason |
+| --- | --- |
+| `PUBLISH` | `PUBLISH` / `SOURCE_RULE` or `AI_APPROVED` |
+| `ROUTE_TO_REVIEW` | `SEND_TO_REVIEW` / `EXTRACTION_UNCERTAIN` (or `AI_ANSWER_UNREADABLE`) |
+| `CATEGORY_AMBIGUOUS` | `SEND_TO_REVIEW` / `DOMAIN_UNCLEAR` |
+| `REJECT` | `REJECT` / `NOT_A_LEARNING_RESOURCE` |
+
+The catalog column `is_domain_ambiguous` is renamed `is_domain_unclear` to match. The
+proposal's success check "all four decision types appear in the log" is met when all
+three actions and both main review reasons (`DOMAIN_UNCLEAR`, `EXTRACTION_UNCERTAIN`)
+appear.
+
+Each log row also records which check decided (`decision_step`), what decided it
+(`decided_by`: `sql_rule` or `ai_complete`), the `model` when AI decided, and
+`agent_version`, so later phases can add checks or models and their decisions stay
+distinguishable.
+
+**Change 2, scope of the AI step (option A).** `AI_COMPLETE` sees only resources whose
+fields came from AI and are trusted (633 on the first run). Resources described by
+source rules (arXiv, GitHub without a README; 1,120,883) are published by rule, and the
+log says so. **Why:** over a million AI calls on every full run (option B) would take
+hours and cost far more, for resources whose fields no AI produced.
+
+**Change 3, runtime: SQL stored procedure instead of Python.** The design planned a
+Python procedure. The agent is built as a SQL procedure,
+`RUN_CURATOR_AGENT()`: each rule is one set-based `INSERT ... SELECT`, so 1.1M rule
+decisions take seconds, and `AI_COMPLETE` is called from SQL for the 633 rows that need
+it. No Python dependency is added.
+
+**Implemented in:** technical manual 6; `high_level_design.md` 2, 3.6; `user_manual.md`
+4.2–4.3; `agent/`; `int_domain_classified`, `dim_resource_catalog`.
+
+---
+
 ## 2026-12-25 — arXiv: main category decides the domain
 
 **Change:** an arXiv paper gets domain scores only when its main category maps to a
@@ -55,7 +97,7 @@ are recommended practice; learningPath is a one-person team. Recorded as a limit
 ## 2026-12-24 — After the first full build
 
 **Change 1:** no resource is "unclear" with real data (rule scores are 0.90 or 0.60;
-syllabus AI scores 0.90–1.00), so `CATEGORY_AMBIGUOUS` never fires. Scores are kept
+syllabus AI scores 0.90–1.00), so `DOMAIN_UNCLEAR` never fires. Scores are kept
 as they are. The case will be shown with one demo record when the agent is built
 (Dec 26). The bad-record demo uses a fake GitHub repo; GitHub rule scores are always
 0.90, so that record can't be unclear.
@@ -84,7 +126,7 @@ manual 5.4 and 5.5.
   given new domains. They keep arXiv's own category name, stay in the catalog, and
   are not sent to review (option B).
 - **Thresholds:** a domain is tagged from a score of 0.50; a top score below 0.60 sends
-  the resource to a person (`CATEGORY_AMBIGUOUS`).
+  the resource to a person (`SEND_TO_REVIEW` / `DOMAIN_UNCLEAR`).
 - **Quarantine rules:** (a) free but a price above 0; (b) more than 2,000 hours;
   (c) AI-extraction confidence below 0.55, counting only format, price and hours, and
   only when the AI found a value.
@@ -245,4 +287,4 @@ removed as one unit.
 | Length | bite ≤ 1 h, short ≤ 5 h, long ≤ 20 h, extended ≤ 60 h, path > 60 h (defaults; can be set per domain). The proposal used short / long / path. "Extended" is used instead of "program" because "program" is also a format. |
 | Level | beginner, intermediate, advanced, pro |
 | Extraction confidence | below 0.55 quarantined; 0.55 to 0.80 sent to review; 0.80 and above trusted |
-| Domains | a resource is tagged with every domain it belongs to; the top-scoring domain is also recorded. Only low confidence goes to review (`CATEGORY_AMBIGUOUS`); a near tie gets both tags. |
+| Domains | a resource is tagged with every domain it belongs to; the top-scoring domain is also recorded. Only low confidence goes to review (`DOMAIN_UNCLEAR`); a near tie gets both tags. |

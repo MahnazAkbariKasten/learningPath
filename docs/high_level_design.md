@@ -70,12 +70,11 @@ SOURCES
     dbt tests (keys, accuracy): fail -> pipeline stops
         |
         v
-[6] CURATOR AGENT  (Python + Cortex LLM)
-    PUBLISH            -> catalog_published
-    ROUTE_TO_REVIEW    -> review_queue
-    CATEGORY_AMBIGUOUS -> review_queue
-    REJECT             -> catalog_rejected
-    every decision     -> agent_action_log
+[6] CURATOR AGENT  (SQL stored procedure + Cortex AI_COMPLETE)
+    PUBLISH        -> catalog_published
+    SEND_TO_REVIEW -> review_queue
+    REJECT         -> catalog_rejected
+    every decision -> agent_action_log
         |
         v
 [7] STREAMLIT APP
@@ -161,20 +160,21 @@ lands in quarantine, and never reaches the agent, while the rest of the pipeline
 the agent run as usual.
 
 ### 3.6 Curator agent
-The agent reads only resources that passed the tests, weighs the evidence (extracted
-metadata, domain confidence, source), and takes one action:
+The agent reads only resources that passed the tests and gives each one **exactly
+one decision: an action plus a reason**. The action is what it does; the reason is
+why.
 
-| Decision | Action |
-| --- | --- |
-| `PUBLISH` | Insert into `catalog_published` |
-| `ROUTE_TO_REVIEW` | Insert a task into `review_queue` (uncertain extraction) |
-| `CATEGORY_AMBIGUOUS` | Insert a task into `review_queue` (low domain confidence) |
-| `REJECT` | Insert into `catalog_rejected` with a reason |
+| Action | Reasons | Written to |
+| --- | --- | --- |
+| `PUBLISH` | `SOURCE_RULE`, `AI_APPROVED` | `catalog_published` |
+| `SEND_TO_REVIEW` | `DOMAIN_UNCLEAR`, `EXTRACTION_UNCERTAIN`, `AI_ANSWER_UNREADABLE` | `review_queue` |
+| `REJECT` | `NOT_A_LEARNING_RESOURCE` | `catalog_rejected` |
 
-Every decision is written to `agent_action_log` with the evidence, decision, action,
-outcome, and timestamp. Implementation: a Python stored procedure in Snowflake
-that calls Cortex `AI_COMPLETE`, run right after `dbt build`. Moving the
-logic to an external Python script later wouldn't change any tables.
+Every decision is written to `agent_action_log` with the evidence, action, reason,
+which check decided, what decided it (a SQL rule or Cortex `AI_COMPLETE`, with the
+model), the agent version and the time. Implementation: a SQL stored procedure,
+`RUN_CURATOR_AGENT`, run right after the dbt build; each rule is one set-based
+statement, and `AI_COMPLETE` is called only where a judgment is needed.
 
 #### Decision flow
 ```
@@ -187,61 +187,58 @@ dbt build passed? (catalog-level tests)
 For each resource: collect evidence
   extracted fields + extraction confidence
   domain tags, top domain + domain confidence
-  source, quality status
+  data source, field source (rule or AI)
         |
         v
-Rule 1: domain confidence low (no domain scores well)?
-  yes -> CATEGORY_AMBIGUOUS -> review_queue task
-  no  |
-      v
-Rule 2: extraction confidence borderline?
-  yes -> ROUTE_TO_REVIEW -> review_queue task
-  no  |
-      v
-LLM judgment (Cortex AI_COMPLETE, structured output)
-  relevant + consistent       -> PUBLISH -> catalog_published
-  off-topic / not a resource  -> REJECT  -> catalog_rejected
-  unparseable output          -> ROUTE_TO_REVIEW (never publish)
+1. Domain score check: top domain score below 0.60?
+     yes -> SEND_TO_REVIEW / DOMAIN_UNCLEAR
+     no  |
+         v
+2. Extraction confidence check: AI-extracted, confidence below 0.80?
+     yes -> SEND_TO_REVIEW / EXTRACTION_UNCERTAIN
+     no  |
+         v
+3. Field source check: fields from source rules (arXiv, GitHub without README)?
+     yes -> PUBLISH / SOURCE_RULE
+     no  |
+         v
+4. Learning resource check (Cortex AI_COMPLETE, JSON answer)
+     learning resource       -> PUBLISH / AI_APPROVED
+     not a learning resource -> REJECT / NOT_A_LEARNING_RESOURCE
+     answer unreadable       -> SEND_TO_REVIEW / AI_ANSWER_UNREADABLE (never publish)
         |
         v
 Log every decision -> agent_action_log
-  (run_id, resource_id, evidence JSON, decision,
-   action, outcome, created_at)
         |
         v
 Human review (Streamlit Review Queue)
-  approve / reject (+ pick domain if ambiguous)
-  -> outcome written back to the log
+  DOMAIN_UNCLEAR: pick the domain; EXTRACTION_UNCERTAIN: check the fields
+  -> outcome written back to review_queue
 ```
 
 #### How it works
-- **Trigger:** runs as the last step of `run_pipeline`, only after `dbt build`
+- **Trigger:** runs as the last step of `run_pipeline`, only after the dbt build
   succeeds. Each run gets a `run_id`.
-- **Input:** only rows that passed the tests and are new or changed since the last
-  run, so no resource is decided twice.
-- **Rules before the LLM:** the two confidence rules are code, applied in order, so
-  routine cases are predictable and easy to explain. The LLM only sees what's left,
-  which also keeps the number of calls down.
-- **Safe default:** the LLM must return a decision from the allowed list plus a
-  reason. If its output can't be parsed, the resource goes to review and is never
-  published.
+- **Input:** only rows that passed the tests and are new or changed since their last
+  decision (compared by a hash of the inputs), so no resource is decided twice.
+- **Checks in order, first match wins:** checks 1–3 are SQL rules, so routine cases
+  are predictable, free and easy to explain. Only resources whose fields came from AI
+  and are trusted reach check 4, which keeps AI calls to a few hundred per full run.
+- **Safe default:** the AI must return JSON with a yes/no answer and an explanation.
+  If it can't be read, the resource goes to review and is never published.
 - **Actions stay in Snowflake:** every action is a table write; nothing goes outside.
 - **Human in the loop:** reviewer decisions become the task's outcome. Reviewer
-  overrides show where the agent's rules or thresholds need tuning.
+  overrides show where the rules, thresholds or prompt need tuning.
 
 #### Example
-A GitHub repo "k8s-design-patterns" has domain scores DevOps 0.52 / UX 0.48 and
-extraction confidence 0.91. No domain reaches the low-confidence threshold, so Rule 1 fires →
-`CATEGORY_AMBIGUOUS` →
-review task #341 with both candidate domains → a reviewer approves it as DevOps → it
-is published, and the log shows every step.
+A GitHub repo "product-design-handbook" is tagged PM 0.55 and UX 0.55. Both reach the
+tag threshold (0.50), but the top score is below 0.60, so the domain score check
+fires: `SEND_TO_REVIEW` / `DOMAIN_UNCLEAR` → a review task with both candidate
+domains → a reviewer picks UX → it is published, and the log shows every step.
 
 #### Open points
-- The tag threshold and the low-confidence threshold for domains still need values;
-  tune them against the labeled sample. (Extraction cutoffs are set: see the
-  technical manual 5.3.)
-- "Low quality" isn't defined yet; for now `REJECT` covers off-topic items and
-  things that aren't learning resources.
+- "Low quality" isn't defined yet; for now `REJECT` covers resources that aren't
+  learning resources.
 
 ### 3.7 Streamlit app
 A Streamlit in Snowflake app with four pages: Catalog, Review Queue, Agent Log, and
@@ -278,7 +275,7 @@ done; it doesn't change the pipeline or the agent.
 | Rules first, AI as fallback for classification | Cheaper, easier to explain, AI only for hard cases |
 | Labeled sample + accuracy test | Measurable proof that resources land in the right category |
 | Two-level quality gate | A bad record is quarantined without stopping the pipeline; only catalog-level failures stop the agent |
-| Agent runs inside Snowflake (decided 2026-12-20) | No credentials or extra infrastructure; Python procedures with external access are proven to work in this account |
+| Agent runs inside Snowflake (decided 2026-12-20) | No credentials or extra infrastructure; the loaders run as Python procedures with external access, and the agent as a SQL procedure calling Cortex `AI_COMPLETE` |
 | Streamlit in Snowflake | Lowest-effort frontend; can be shared with test users in the same account |
 
 ## 6. Risks

@@ -26,7 +26,7 @@ vars:
   # A domain is attached to a paper, repo or syllabus from this score.
   domain_tag_threshold: 0.50
   # Below this best-domain score, the agent sends the item to a person
-  # (CATEGORY_AMBIGUOUS).
+  # (SEND_TO_REVIEW / DOMAIN_UNCLEAR).
   low_confidence_threshold: 0.60
   # Below this AI-extraction confidence, the item is quarantined (rule c).
   quarantine_cutoff: 0.55
