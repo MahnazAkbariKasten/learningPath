@@ -34,7 +34,8 @@ with arxiv_scores as (
     -- Main category must map to a domain (see header).
     where
         a.primary_category in (
-            select category from {{ ref('arxiv_category_domains') }}
+            select mapped.category
+            from {{ ref('arxiv_category_domains') }} as mapped
         )
     group by a.resource_id, m.domain
 

@@ -82,3 +82,23 @@ seeds:
           - not_null
           - accepted_values:
               values: ["data_ai", "devops", "pm", "ux"]
+
+  - name: labeled_sample_annotated
+    description: >
+      Hand labels for the classification accuracy test: the 112 resources of
+      labeled_sample, labeled with rubric v2 in the labeling app (review pass).
+      One labeler; see technical manual 5.6.
+    columns:
+      - name: resource_id
+        description: Resource in the catalog.
+        tests:
+          - unique
+          - not_null
+      - name: my_domain
+        description: Hand label - data_ai, devops, pm, ux or none.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["data_ai", "devops", "pm", "ux", "none"]
+      - name: note
+        description: Why the label was chosen, when unsure.

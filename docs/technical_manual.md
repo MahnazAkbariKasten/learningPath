@@ -722,7 +722,7 @@ doesn't run.
 | `top_domain`, `resource_domains.domain`, `cost_type`, `length_type`, `format`, `level` in accepted values | `accepted_values` |
 | No overlap between quarantine and catalog | Singular test: join returns 0 rows |
 | One row per resource and domain; exactly one top domain per resource | `unique` on (`resource_id`, `domain`) in `resource_domains`; singular test on `is_top_domain` |
-| Classification accuracy ≥ 85% | Singular test joining `int_domain_classified` to `labeled_sample` |
+| Classification accuracy ≥ 85% | Singular test `assert_classification_accuracy`, joining `int_domain_classified` to the seed `labeled_sample_annotated` (5.6) |
 
 ### 5.3 Confidence thresholds
 Applied to extraction confidence:
@@ -939,6 +939,14 @@ main category maps to a domain; other categories still add a 0.60 tag to such pa
 - **Caveat:** the rule was changed after seeing the labeled results, and the change is
   based on 7 rows. The sample therefore no longer gives an independent measure for
   this rule; a fresh sample of secondary-category papers would confirm it.
+
+**Accuracy test (2026-12-25).** `dbt/tests/assert_classification_accuracy.sql` joins
+the seed `labeled_sample_annotated` (pass-2 labels, rubric v2) to
+`int_domain_classified` and fails when agreement is below `min_classification_accuracy`
+(0.85, `dbt_project.yml`). The seed has its own checks in `_seeds.yml` (`resource_id`
+unique and not null; `my_domain` not null and one of the five values).
+`dbt build`: **PASS=113, WARN=0, ERROR=0** (7 seeds, 8 tables, 3 views, 95 tests).
+Result, from the same query run directly: **97 of 112 agree (0.866)**; the test passes.
 
 **How a match is counted.** A row is correct when `my_domain` is **any** of the
 domains the pipeline tagged (`domains` array), not only the top domain (decision log,

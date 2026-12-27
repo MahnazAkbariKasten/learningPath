@@ -34,6 +34,9 @@ vars:
   trust_level: 0.80
   # Above this many hours, an estimate is not plausible (rule b).
   max_plausible_hours: 2000
+  # Share of the labeled sample the domain classification must agree with
+  # (assert_classification_accuracy; technical manual 5.6).
+  min_classification_accuracy: 0.85
 
 models:
   learningpath:
