@@ -226,6 +226,16 @@ Run these scripts once, in this order. Each is safe to re-run.
 
 The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
 
+**dbt project object (2026-12-28).** A task can't run `dbt build` from the workspace, so
+`pipeline/deploy_dbt_project.sql` deploys `dbt/` as the dbt project object
+`BOOTCAMP.LEARNINGPATH.LEARNINGPATH_DBT` (target `dev`). After any change in `dbt/`,
+deploy again (section 2 of that script) before the next pipeline run.
+
+Test run: `EXECUTE DBT PROJECT BOOTCAMP.LEARNINGPATH.LEARNINGPATH_DBT ARGS = 'build'`
+(query `01c960de-030e-6d3f-0000-33eb0a6bb21e`): **PASS=113, WARN=0, ERROR=0, SKIP=0**
+(7 seeds, 8 table models, 3 view models, 95 tests, 29.2 s). Same result as `dbt build`
+in the workspace (5.6).
+
 ### 4.3 Million-row proof
 The records below are kept as run. On 2026-12-24 the column `source` was renamed
 `data_source` in all dbt models (decision log); queries run after that use `data_source`.

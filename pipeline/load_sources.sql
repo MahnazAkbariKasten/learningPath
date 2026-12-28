@@ -7,16 +7,28 @@
       2. LOAD_GITHUB, once per topic, with the GitHub filter (at least 10 stars)
       3. LOAD_GITHUB_READMES, with the fixed sample of 200 per domain
 
-    Every loader is resumable through RAW_LOAD_LOG: units marked 'done' are
-    skipped, and only 'partial' units (the current month or year) and new ones
-    are fetched. A normal run therefore only refreshes the current period.
+    Every loader is resumable through RAW_LOAD_LOG (terms: technical manual
+    3.6, glossary). Load units marked 'done' are skipped; partial load units
+    (the current period, or GitHub's 1,000-result limit), failed load units
+    and new ones are loaded. A normal run therefore only refreshes these.
 
-    Returns the load units finished in this run by status. Fails (so the
-    pipeline stops before dbt) when a loader raises an error or logs a unit as
-    'failed'.
+    When this step ends the pipeline run with an error (a failed pipeline run):
+      1. A failed load unit: a unit still ends with an error after all retries
+         (e.g. arXiv answers 503 every time). The loader logs it as 'failed'
+         and goes on with the other units; after all three loaders finish,
+         this procedure raises -20001 'A load unit failed; see RAW_LOAD_LOG'.
+      2. A loader ends with an error before logging its units (e.g. a missing
+         table, a missing privilege, or an unknown topic). The procedure
+         stops at once with that error.
+    In both cases extract, dbt build and the agent don't run, so nothing new
+    is published. The next run loads only the units that are not 'done'.
+
+    Partial load units don't end the run: they are loaded again next time.
+
+    Returns the count of load units finished in this run, by status.
 
     The topic list is the same as GITHUB_TOPICS in ingestion/load_github.sql;
-    keep the two in step.
+    keep the two in step (moving it to one seed is in the backlog).
 */
 
 create or replace procedure BOOTCAMP.LEARNINGPATH.LOAD_SOURCES()
