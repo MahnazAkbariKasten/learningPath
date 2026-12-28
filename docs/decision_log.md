@@ -6,6 +6,26 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-28 — `run_pipeline` as a task graph
+
+**Change:** the pipeline is a Snowflake task graph, started with one command,
+`EXECUTE TASK BOOTCAMP.LEARNINGPATH.RUN_PIPELINE`: root `RUN_PIPELINE`, then
+`PIPELINE_LOAD` → `PIPELINE_EXTRACT` → `PIPELINE_DBT_BUILD` → `PIPELINE_AGENT`. dbt runs
+from the dbt project object `LEARNINGPATH_DBT`. No schedule: it runs only when started.
+The load step ends the pipeline run with an error when there is a failed load unit, after
+all loaders have finished (glossary, technical manual 3.6).
+
+**Why:** the proposal (line 145) and the instructor feedback ask for one command from
+ingestion to the agent, and the requirements ask that the agent run only after the
+checks pass. A task graph shows which step failed and its error (`TASK_HISTORY`), which
+the Pipeline Runs page in the app will display. No schedule, because a run calls arXiv
+and GitHub and should start only when we choose.
+
+**Where:** `pipeline/`; technical manual 4.2, 8; `high_level_design.md` section 2.
+First run 2026-12-28: every step succeeded in 12.5 min (technical manual 4.2).
+
+---
+
 ## 2026-12-28 — Glossary: one word, one concept
 
 **Change:** a glossary (technical manual 3.6) fixes the meaning of each term. **Failed**

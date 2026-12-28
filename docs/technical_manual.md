@@ -211,20 +211,32 @@ Run these scripts once, in this order. Each is safe to re-run.
    (see `docs/setup_external_access.md`).
 3. `sql/setup_raw.sql`: creates the per-source stages, the raw tables, and the
    load log (see 3.1).
-4. Agent tables: script to be added with the Curator agent.
+4. `agent/setup_agent_tables.sql`: creates the agent tables (see 6).
 5. Install dbt dependencies: `dbt deps`.
 6. Load the seeds: `dbt seed`.
 
 ### 4.2 Run order
-1. **Ingest**: call the loader procedures in `ingestion/` (e.g., `LOAD_ARXIV`); each
-   saves the original files to its source's stage and `MERGE`s records into its raw
-   table. Check each load with its `verify_*.sql` script.
-2. **Extract**: run the extraction SQL to fill `raw_extracted_docs`.
-3. **Transform + test**: `dbt build` (runs models, seeds, and tests in dependency order).
-4. **Agent**: `CALL run_curator_agent();`
-5. **App**: open the Streamlit app.
+One command runs the whole pipeline (terms: 3.6, glossary):
 
-The run order can be wrapped in one `run_pipeline` procedure or Snowflake task.
+```sql
+EXECUTE TASK BOOTCAMP.LEARNINGPATH.RUN_PIPELINE;
+```
+
+| Step (task) | Runs | Ends the pipeline run with an error when |
+| --- | --- | --- |
+| 1. `PIPELINE_LOAD` | `CALL LOAD_SOURCES()`: `LOAD_ARXIV`, `LOAD_GITHUB` per topic, `LOAD_GITHUB_READMES` | there is a failed load unit, or a loader ends with an error |
+| 2. `PIPELINE_EXTRACT` | `EXTRACT_DOCS` for GitHub READMEs and syllabus PDFs | extraction ends with an error |
+| 3. `PIPELINE_DBT_BUILD` | `EXECUTE DBT PROJECT LEARNINGPATH_DBT ARGS = 'build'` | there is a failed dbt test |
+| 4. `PIPELINE_AGENT` | `CALL RUN_CURATOR_AGENT()` | the agent ends with an error |
+
+Each step starts only after the one before it succeeds. Every step skips work already
+done (`done` load units, extracted files, decided resources), so a normal run only
+refreshes the current period. Check a run with `pipeline/verify_pipeline.sql`. The app
+reads the results and isn't part of the run.
+
+Setup, once: `pipeline/load_sources.sql`, `pipeline/deploy_dbt_project.sql`,
+`pipeline/run_pipeline.sql`. Each step can also be run on its own with the command in
+the table.
 
 **dbt project object (2026-12-28).** A task can't run `dbt build` from the workspace, so
 `pipeline/deploy_dbt_project.sql` deploys `dbt/` as the dbt project object
@@ -1171,6 +1183,9 @@ log (`DOMAIN_UNCLEAR` through the demo).
 | Symptom | Check |
 | --- | --- |
 | `dbt build` fails a test | A catalog-level test failed; check the dbt test output (records that break a rule don't fail the build; they appear in `quarantine_resources`) |
+| Failed pipeline run | Run `pipeline/verify_pipeline.sql`: the step with state `FAILED` and its error message. The steps after it didn't run, so nothing new was published. Fix the cause, then run `EXECUTE TASK RUN_PIPELINE` again; finished work is skipped |
+| Failed load unit | `RAW_LOAD_LOG` rows with `status = 'failed'` and their `message` (e.g. a source not answering). The next pipeline run loads it again |
+| Pipeline built old dbt code | The dbt project object holds the files from its last deploy; after any change in `dbt/`, deploy again (`pipeline/deploy_dbt_project.sql`, section 2) |
 | Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
 | App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |
 | Test user can't open the app | Check the `USAGE` grant and that they use the app-viewer URL |

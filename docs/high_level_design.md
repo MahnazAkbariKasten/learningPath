@@ -82,9 +82,11 @@ SOURCES
     reviewer approve/reject -> written back to review_queue
 ```
 
-Orchestration: `run_pipeline` runs boxes 1 → 6 in order (manually or as a
-scheduled task). Box 7, the app, reads the results and isn't part of the run. The
-6-step list in section 4 follows the same order.
+Orchestration: one command, `EXECUTE TASK RUN_PIPELINE`, runs boxes 1 → 6 in order
+as a Snowflake task graph (load → extract → dbt build → agent); each step starts only
+after the one before it succeeds. It runs when started, with no schedule; one can be
+added later. Box 7, the app, reads the results and isn't part of the run. The 6-step
+list in section 4 follows the same order.
 
 ## 3. Components
 
