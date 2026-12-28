@@ -41,20 +41,20 @@ models:
 
   - name: quarantine_resources
     description: >
-      Items that failed a quarantine rule, with the rule(s) they failed. Left out
+      Items that broke a quarantine rule, with the rule(s) they broke. Left out
       of the catalog, so the agent never acts on them.
     columns:
       - name: resource_id
         tests:
           - unique
           - not_null
-      - name: failed_rule
-        description: The first rule failed (all of them are in failed_rules).
+      - name: broken_rule
+        description: The first rule broken (all of them are in broken_rules).
         tests:
           - not_null
           - accepted_values:
               values: ["FREE_WITH_PRICE", "IMPLAUSIBLE_HOURS", "LOW_EXTRACTION_CONFIDENCE"]
-      - name: failed_rules
-        description: Every rule the item failed.
+      - name: broken_rules
+        description: Every rule the item broke.
       - name: quarantined_at
         description: When the current build placed the item here.

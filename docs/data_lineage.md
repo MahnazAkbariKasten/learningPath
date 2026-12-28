@@ -42,7 +42,7 @@ adds. Read this first; the code comments then fill in the details.
                          ▼
 6. MARTS (each resource goes to exactly one)
    dim_resource_catalog  ── passed → the agent and the app
-   quarantine_resources  ── failed a rule → never reaches the agent
+   quarantine_resources  ── broke a rule → never reaches the agent
 ```
 
 In one sentence: **raw records are cleaned (staging), put into one common shape
@@ -83,12 +83,12 @@ either to the clean catalog or to quarantine.**
 ### Step 5 — Quality: the quarantine rules
 | Model | Grain | What it adds |
 | --- | --- | --- |
-| `int_resource_quality` | one resource | which rules it fails: (a) free with a price, (b) more than 2,000 hours, (c) AI confidence below 0.55 (format, price and hours only) |
+| `int_resource_quality` | one resource | which rules it breaks: (a) free with a price, (b) more than 2,000 hours, (c) AI confidence below 0.55 (format, price and hours only) |
 
 ### Step 6 — Marts: the final split
 | Model | Grain | What it holds |
 | --- | --- | --- |
-| `quarantine_resources` | one failed resource | resources that failed a rule, with the rule; the agent never sees them |
+| `quarantine_resources` | one quarantined resource | resources that broke a rule, with the rule; the agent never sees them |
 | `dim_resource_catalog` | one passed resource | everything else, with its domains and a trust label (`trusted`, `review`, `not_ai`); the agent and the app read from here |
 
 A test checks that **every resource is in exactly one of the two**.
@@ -109,14 +109,14 @@ A test checks that **every resource is in exactly one of the two**.
 6. `resource_domains` / `int_domain_classified` tagged it with every domain ≥ 0.50.
 7. `int_resource_quality` checked the three rules; it passes if its format, price and
    hours confidence are all ≥ 0.55.
-8. It lands in `dim_resource_catalog` — or in `quarantine_resources` with the failed
+8. It lands in `dim_resource_catalog` — or in `quarantine_resources` with the broken
    rule.
 
 **An arXiv robotics paper (`cs.RO`)**
 - No extraction; source rules make it free, `text`, level `pro`.
 - No arXiv category of it maps to a domain → no rows in `int_domain_scores` → marked
   **outside the four domains**, shown under "Robotics".
-- Has no AI answers, so it can't fail rule (c) → lands in the catalog.
+- Has no AI answers, so it can't break rule (c) → lands in the catalog.
 
 ---
 

@@ -1,5 +1,5 @@
 -- Every item in int_resources_unified must be in exactly one of
--- dim_resource_catalog (passed) or quarantine_resources (failed a rule):
+-- dim_resource_catalog (passed) or quarantine_resources (broke a rule):
 -- none lost, none in both.
 -- Returns the items that break this; the test passes when none are returned.
 -- Docs: docs/technical_manual.md 5.2

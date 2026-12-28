@@ -137,7 +137,7 @@ models:
               values: ["data_ai", "devops", "pm", "ux"]
 
   - name: int_resource_quality
-    description: One row per item with the quarantine rules it fails, if any.
+    description: One row per item with the quarantine rules it breaks, if any.
     columns:
       - name: resource_id
         tests:

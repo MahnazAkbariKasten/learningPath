@@ -1,7 +1,7 @@
 /*
     quarantine_resources
     --------------------
-    Items that failed a quarantine rule, with the rule(s) they failed
+    Items that broke a quarantine rule, with the rule(s) they broke
     (grain: one paper, repo or syllabus; docs/technical_manual.md 3.4, 5.1).
     These are left out of dim_resource_catalog, so the agent never acts on
     them, and dbt build still succeeds.
@@ -20,8 +20,8 @@ select
     u.est_hours,
     u.format,
     q.extraction_confidence,
-    q.failed_rules[0]::string as failed_rule,
-    q.failed_rules,
+    q.broken_rules[0]::string as broken_rule,
+    q.broken_rules,
     u.source_file_path,
     current_timestamp() as quarantined_at
 from {{ ref('int_resources_unified') }} as u

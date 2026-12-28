@@ -32,7 +32,7 @@ find and compare resources by the criteria that matter to them.
 | --- | --- |
 | Snowflake + dbt | Raw data landed in Snowflake; dbt builds staging → intermediate → marts |
 | ≥ 1,000,000 rows | Broad source datasets (arXiv, GitHub) landed raw; counted in staging at the grain **one row per source resource record**, after dedup and before joins. arXiv alone provides 1,080,381 records |
-| Data quality | Key tests, accepted values, data-specific rules, classification-accuracy test; failures quarantined |
+| Data quality | Key tests, accepted values, data-specific rules, classification-accuracy test; records that break a rule are quarantined |
 | Agentic action | Curator agent publishes, rejects, or writes review tasks; every run logged |
 | Frontend | Streamlit in Snowflake app |
 | Variety | Cortex AI extracts fields from syllabus PDFs and READMEs; fields traceable to the source file |
@@ -65,8 +65,8 @@ SOURCES
         |
         v
 [5] DATA QUALITY GATE
-    row rules (in models): fail -> quarantine_resources
-                           pass -> dim_resource_catalog
+    row rules (in models): rule broken   -> quarantine_resources
+                           all rules met -> dim_resource_catalog
     dbt tests (keys, accuracy): fail -> pipeline stops
         |
         v
@@ -124,14 +124,14 @@ control cost, extraction runs only on the sampled files.
   lookup by domain. It uses rules first (source category or site, topics, keywords)
   and AI classification only where rules can't decide.
 - **Marts**: `dim_resource_catalog` (categorized, agent-eligible) and
-  `quarantine_resources` (failed records).
+  `quarantine_resources` (quarantined records).
 - **Seed**: `labeled_sample.csv`, about 50 hand-labeled resources per domain.
 
 ### 3.5 Data quality gate
 Quality is checked at two levels, so one bad record doesn't stop the whole pipeline.
 
 **Row-level rules (in the dbt models).** Each record is checked as it is built.
-Records that fail go to `quarantine_resources` with the rule they failed; the rest
+Records that break a rule go to `quarantine_resources` with the rule they broke; the rest
 continue to `dim_resource_catalog`. The pipeline keeps running.
 
 | Rule | Type |
@@ -155,7 +155,7 @@ sends a record to quarantine. Between the cutoff and a higher *trust level*, the
 record reaches the agent, which sends it to review (Rule 2 in 3.6). At or above the
 trust level, it is handled normally.
 
-Demo case: a syllabus that says "free" but lists a $499 price fails a row-level rule,
+Demo case: a syllabus that says "free" but lists a $499 price breaks a row-level rule,
 lands in quarantine, and never reaches the agent, while the rest of the pipeline and
 the agent run as usual.
 
@@ -261,7 +261,7 @@ done; it doesn't change the pipeline or the agent.
 1. **Ingest**: load the sources into raw tables and files into the stage.
 2. **Extract**: Cortex AI turns documents into structured fields.
 3. **Transform**: dbt combines the sources into one schema, classifies, and categorizes.
-4. **Test**: records that fail a row-level rule are quarantined; catalog-level dbt
+4. **Test**: records that break a row-level rule are quarantined; catalog-level dbt
    tests must pass before the agent runs.
 5. **Act**: the agent decides and writes to the catalog, the review queue, or the
    rejected table, and logs each decision.
@@ -274,7 +274,7 @@ done; it doesn't change the pipeline or the agent.
 | Four domains instead of one | Reaches 1M+ real rows and makes classification testable and demo-worthy |
 | Rules first, AI as fallback for classification | Cheaper, easier to explain, AI only for hard cases |
 | Labeled sample + accuracy test | Measurable proof that resources land in the right category |
-| Two-level quality gate | A bad record is quarantined without stopping the pipeline; only catalog-level failures stop the agent |
+| Two-level quality gate | A bad record is quarantined without stopping the pipeline; only failed dbt tests stop the agent |
 | Agent runs inside Snowflake (decided 2026-12-20) | No credentials or extra infrastructure; the loaders run as Python procedures with external access, and the agent as a SQL procedure calling Cortex `AI_COMPLETE` |
 | Streamlit in Snowflake | Lowest-effort frontend; can be shared with test users in the same account |
 

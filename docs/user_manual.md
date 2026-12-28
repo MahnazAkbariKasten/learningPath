@@ -81,7 +81,7 @@ Use it to understand why a resource was or wasn't published.
 
 ## 5. FAQ
 **Why can't I find a resource I know exists?**
-It may not be in the sources yet, it may have failed a quality check, or it may be
+It may not be in the sources yet, it may have broken a quality rule, or it may be
 waiting in the Review Queue.
 
 **Why was a resource rejected?**

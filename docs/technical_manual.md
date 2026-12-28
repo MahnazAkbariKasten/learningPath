@@ -139,7 +139,7 @@ the thresholds, or moving more data sources to AI classification.
 | Object | Purpose |
 | --- | --- |
 | `dim_resource_catalog` | Records that passed the row-level rules; the agent reads from here |
-| `quarantine_resources` | Records that failed a row-level rule + the rule they failed |
+| `quarantine_resources` | Records that broke a row-level rule + the rule they broke |
 | `catalog_published` | Resources the agent published |
 | `catalog_rejected` | Rejected resources + reason |
 | `review_queue` | Tasks for people: `task_id`, `resource_id`, `reason`, `status` (open / approved / rejected), `reviewer`, `reviewed_at` |
@@ -183,6 +183,23 @@ a `default` row).
 | intermediate | Covers some practical features of the domain |
 | advanced | Covers advanced features of the domain |
 | pro | Covers what happens under the hood |
+
+### 3.6 Glossary
+Each term has one meaning in all docs and code. **Failed** always means "ended
+with an error"; only load units, dbt tests and pipeline runs can fail. A record
+never fails: it breaks a rule or gets an agent action.
+
+| Term | Meaning | Where it shows | Stops the pipeline run? |
+| --- | --- | --- | --- |
+| Quarantined record | A record that breaks a row-level rule (e.g. "free" with a price of 499) | `quarantine_resources` | No |
+| Review task | The agent's `SEND_TO_REVIEW` action for one resource | `REVIEW_QUEUE` | No |
+| Rejected resource | The agent's `REJECT` action for one resource | `CATALOG_REJECTED` | No |
+| Load unit | One arXiv month or one GitHub topic-year, loaded as a single piece | `RAW_LOAD_LOG` | — |
+| Partial load unit | A load unit that loaded without errors but is not complete yet (current period, or GitHub's 1,000-result limit); loaded again on the next run | `RAW_LOAD_LOG.status = 'partial'` | No |
+| Failed load unit | A load unit that still ended with an error after all retries (e.g. arXiv answers 503 every time) | `RAW_LOAD_LOG.status = 'failed'` | Yes, after all loads finish |
+| Failed dbt test | A catalog-level test that does not pass (e.g. accuracy below 0.85) | `dbt build` output | Yes |
+| Pipeline run | One execution of the task graph `RUN_PIPELINE`, from load to agent | `TASK_HISTORY` | — |
+| Failed pipeline run | A run where one step ended with an error, so the later steps did not run and nothing new was published | `TASK_HISTORY.state = 'FAILED'` | — |
 
 ## 4. Pipeline
 
@@ -700,8 +717,8 @@ current pages; the note is shown in the app and README.
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.
 
 ### 5.1 Row-level rules (inside the dbt models)
-Each record is checked as the models are built. Failing records are written to
-`quarantine_resources` with the rule they failed and left out of
+Each record is checked as the models are built. Records that break a rule are written to
+`quarantine_resources` with the rule they broke and left out of
 `dim_resource_catalog`. `dbt build` still succeeds.
 
 | Rule | Implementation |
@@ -733,9 +750,9 @@ Applied to extraction confidence:
 | ≥ 0.55 and < 0.80 | Reaches the agent, which routes it to review |
 | ≥ 0.80 (**trust level**) | Handled normally |
 
-**Failure demo:** insert a syllabus record marked `free` with `price = 499`, run
+**Bad-record demo:** insert a syllabus record marked `free` with `price = 499`, run
 `dbt build`, and show that the build still succeeds, the record is in
-`quarantine_resources` with the failing rule, and no agent action exists for it.
+`quarantine_resources` with the broken rule, and no agent action exists for it.
 
 ### 5.4 Classification and quality build (2026-12-24)
 `dbt seed` (4 seeds: 16 + 73 + 10 + 20 rows), then a full `dbt build`:
@@ -744,7 +761,7 @@ build included the `source` → `data_source` rename.
 
 **Catalog or quarantine** (every resource is in exactly one; singular test passed)
 
-| Data source | Catalog | Quarantine | Rule failed |
+| Data source | Catalog | Quarantine | Rule broken |
 | --- | --- | --- | --- |
 | arxiv | 1,080,381 | 0 | — |
 | github | 41,248 | 51 | all `LOW_EXTRACTION_CONFIDENCE` |
@@ -779,7 +796,7 @@ build included the `source` → `data_source` rename.
 - **8 of 20 syllabi are quarantined** by rule (c), for a low hours, format or price
   score (e.g. DataCamp price 0.32, AI Makerspace format 0.47).
 
-### 5.5 Failure demo run (2026-12-24)
+### 5.5 Bad-record demo run (2026-12-24)
 Script: `sql/demo_bad_record.sql`. The demo record is a fake GitHub repo
 (`repo_id = -1`) rather than a syllabus: syllabi must be in the seed, which dbt
 reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
@@ -789,7 +806,7 @@ reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
 2. `dbt build`: **PASS=105, WARN=0, ERROR=0**. The bad record didn't stop the build.
 3. Result:
 
-| resource_id | title | cost_type | price | failed_rule | source_file_path |
+| resource_id | title | cost_type | price | broken_rule | source_file_path |
 | --- | --- | --- | --- | --- | --- |
 | e16cc6ec8fa84b750de8becd1a713504 | demo/free-course-with-price | free | 499.00 | `FREE_WITH_PRICE` | GITHUB_STAGE/readme/demo/-1.md |
 
@@ -797,6 +814,11 @@ reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
 4. Cleanup: deleted both demo rows, then `dbt build`: **PASS=105, WARN=0, ERROR=0**.
    Counts back to the baseline: catalog 1,121,641, quarantine 59, `FREE_WITH_PRICE` 0,
    demo rows left 0.
+
+**Column rename (2026-12-28).** `failed_rule` / `failed_rules` were renamed to
+`broken_rule` / `broken_rules` (glossary, 3.6). `dbt build --select int_resource_quality+`:
+**PASS=20, WARN=0, ERROR=0** (3 models, 17 tests, 12.7 s). Counts unchanged: catalog
+1,121,641, quarantine 59, all 59 with a `broken_rule`.
 
 ### 5.6 Labeled sample and labeling rubric
 Classification accuracy is checked against resources labeled by hand.
@@ -1112,7 +1134,7 @@ log (`DOMAIN_UNCLEAR` through the demo).
 ## 8. Operations and troubleshooting
 | Symptom | Check |
 | --- | --- |
-| `dbt build` fails a test | A catalog-level test failed; check the dbt test output (record-level failures don't fail the build; they appear in `quarantine_resources`) |
+| `dbt build` fails a test | A catalog-level test failed; check the dbt test output (records that break a rule don't fail the build; they appear in `quarantine_resources`) |
 | Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
 | App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |
 | Test user can't open the app | Check the `USAGE` grant and that they use the app-viewer URL |

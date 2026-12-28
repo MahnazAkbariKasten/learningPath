@@ -1,7 +1,7 @@
 /*
     int_resource_quality
     --------------------
-    One row per item with the quarantine rules it fails, if any
+    One row per item with the quarantine rules it breaks, if any
     (grain: one paper, repo or syllabus; docs/technical_manual.md 5.1, 5.3).
 
     Sources: int_resources_unified, stg_extracted_docs
@@ -18,7 +18,7 @@
     Cost and prerequisites are not counted: sources often leave them out (a
     missing price can be dynamic pricing), so a low score there is not an error.
     Items with no AI extraction (rule-based fields) have no confidence and
-    cannot fail rule (c).
+    cannot break rule (c).
 */
 
 with extraction as (
@@ -51,7 +51,7 @@ checked as (
                 'LOW_EXTRACTION_CONFIDENCE',
                 null
             )
-        ) as failed_rules
+        ) as broken_rules
     from {{ ref('int_resources_unified') }} as u
     left join extraction as e
         on u.field_method = 'ai' and u.source_file_path = e.file_path
@@ -61,6 +61,6 @@ checked as (
 select
     resource_id,
     extraction_confidence,
-    failed_rules,
-    array_size(failed_rules) > 0 as is_quarantined
+    broken_rules,
+    array_size(broken_rules) > 0 as is_quarantined
 from checked

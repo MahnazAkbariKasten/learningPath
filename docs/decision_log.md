@@ -6,6 +6,24 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-28 — Glossary: one word, one concept
+
+**Change:** a glossary (technical manual 3.6) fixes the meaning of each term. **Failed**
+means only "ended with an error", and only load units, dbt tests and pipeline runs can
+fail. A record never fails: it breaks a row-level rule (quarantined record) or gets an
+agent action (review task, rejected resource). The quarantine columns were renamed
+`failed_rule` → `broken_rule` and `failed_rules` → `broken_rules`, and the docs were
+reworded to match. The bad-record demo keeps the name the proposal uses.
+
+**Why:** "failure" was used for a quarantined record, a failed load unit and a failed
+pipeline run, which made it unclear what stops the pipeline run and what doesn't.
+
+**Where:** `int_resource_quality.sql`, `quarantine_resources.sql`, `_marts.yml`,
+`_intermediate.yml`, `sql/demo_bad_record.sql`; technical manual 3.6, 5.5;
+`data_lineage.md`, `high_level_design.md`, `user_manual.md`.
+
+---
+
 ## 2026-12-26 — Curator agent v2: learning to use a tool is learning
 
 **Change:** the learning resource check publishes established tools, frameworks,

@@ -2,7 +2,7 @@
     demo_bad_record.sql
     -------------------
     Shows that one bad record is quarantined without stopping the pipeline
-    (technical manual 5.1, failure demo).
+    (technical manual 5.1, bad-record demo).
 
     The record: a fake GitHub repo whose README extraction says the repo is
     free but costs 499. It breaks rule (a), FREE_WITH_PRICE. Its extraction
@@ -92,8 +92,8 @@ select
     title,
     cost_type,
     price,
-    failed_rule,
-    failed_rules,
+    broken_rule,
+    broken_rules,
     source_file_path,
     quarantined_at
 from QUARANTINE_RESOURCES
