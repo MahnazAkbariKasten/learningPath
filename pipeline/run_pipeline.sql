@@ -12,13 +12,14 @@
       -> PIPELINE_DBT_BUILD dbt build (models and all tests)
       -> PIPELINE_AGENT     CALL RUN_CURATOR_AGENT()
 
-    Each task starts only after the one before it succeeds. A failing dbt test
-    fails PIPELINE_DBT_BUILD, so the agent never runs on a catalog that didn't
-    pass its checks.
+    Each task starts only after the one before it succeeds. A failed dbt test
+    ends PIPELINE_DBT_BUILD with an error, so the agent never runs on a catalog
+    that didn't pass its checks (terms: technical manual 3.6, glossary).
 
     Every step skips work already done: loaders skip 'done' units, extraction
     skips extracted files, and the agent decides only new or changed
-    resources. Re-running after a failure repeats only unfinished work.
+    resources. Re-running after a failed pipeline run repeats only unfinished
+    work.
 
     No schedule: the graph runs only when started. To schedule it later:
         ALTER TASK BOOTCAMP.LEARNINGPATH.RUN_PIPELINE SUSPEND;
@@ -79,6 +80,10 @@ create or replace task PIPELINE_AGENT
 as
     call BOOTCAMP.LEARNINGPATH.RUN_CURATOR_AGENT();
 
--- Child tasks must be resumed for the chain to run. The root has no
--- schedule, so resuming it doesn't start anything on its own.
-select system$task_dependents_enable('BOOTCAMP.LEARNINGPATH.RUN_PIPELINE');
+-- Child tasks must be resumed for the chain to run; EXECUTE TASK skips
+-- suspended ones. The root stays suspended: without a schedule it can't be
+-- resumed, and EXECUTE TASK runs it anyway.
+alter task BOOTCAMP.LEARNINGPATH.PIPELINE_AGENT resume;
+alter task BOOTCAMP.LEARNINGPATH.PIPELINE_DBT_BUILD resume;
+alter task BOOTCAMP.LEARNINGPATH.PIPELINE_EXTRACT resume;
+alter task BOOTCAMP.LEARNINGPATH.PIPELINE_LOAD resume;

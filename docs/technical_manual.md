@@ -236,6 +236,21 @@ Test run: `EXECUTE DBT PROJECT BOOTCAMP.LEARNINGPATH.LEARNINGPATH_DBT ARGS = 'bu
 (7 seeds, 8 table models, 3 view models, 95 tests, 29.2 s). Same result as `dbt build`
 in the workspace (5.6).
 
+**Task graph (2026-12-28).** `pipeline/load_sources.sql` created `LOAD_SOURCES`;
+`pipeline/run_pipeline.sql` created the five tasks. The four child tasks are resumed and
+the root `RUN_PIPELINE` stays suspended with no schedule: `EXECUTE TASK` runs a
+suspended root but skips suspended child tasks. `SYSTEM$TASK_DEPENDENTS_ENABLE` can't be
+used here, because it also resumes the root, and a root without a schedule can't be
+resumed (error 091453). `SHOW TASKS`:
+
+| Task | State | After |
+| --- | --- | --- |
+| RUN_PIPELINE | suspended | — |
+| PIPELINE_LOAD | started | RUN_PIPELINE |
+| PIPELINE_EXTRACT | started | PIPELINE_LOAD |
+| PIPELINE_DBT_BUILD | started | PIPELINE_EXTRACT |
+| PIPELINE_AGENT | started | PIPELINE_DBT_BUILD |
+
 ### 4.3 Million-row proof
 The records below are kept as run. On 2026-12-24 the column `source` was renamed
 `data_source` in all dbt models (decision log); queries run after that use `data_source`.
