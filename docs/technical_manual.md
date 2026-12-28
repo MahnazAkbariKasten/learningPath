@@ -251,6 +251,17 @@ resumed (error 091453). `SHOW TASKS`:
 | PIPELINE_DBT_BUILD | started | PIPELINE_EXTRACT |
 | PIPELINE_AGENT | started | PIPELINE_DBT_BUILD |
 
+**First pipeline run (2026-12-28).** `EXECUTE TASK BOOTCAMP.LEARNINGPATH.RUN_PIPELINE`:
+every step `SUCCEEDED`, 19:31–19:44 UTC (12.5 min).
+
+| Step | Time (UTC) | Result |
+| --- | --- | --- |
+| RUN_PIPELINE | 19:31 | started the chain |
+| PIPELINE_LOAD | 19:31–19:42 (11.3 min) | 11 partial load units loaded again: arXiv `2026-12` (33,468 rows merged) and the 10 GitHub topic-years `*/2026` (4,643 rows merged); all 11 stay `partial` until 2026 is over (TODO, Jan 1). README sample: 4 units `done`, 2 new READMEs. 0 failed load units |
+| PIPELINE_EXTRACT | 19:42–19:43 (15 s) | 2 new files extracted |
+| PIPELINE_DBT_BUILD | 19:43–19:44 (44 s) | `dbt build` passed; catalog 1,121,641 → 1,126,648, quarantine 59 |
+| PIPELINE_AGENT | 19:44 (18 s) | 6,612 new or changed resources decided: 6,598 `PUBLISH`/`SOURCE_RULE`, 6 `PUBLISH`/`AI_APPROVED`, 3 `REJECT`/`NOT_A_LEARNING_RESOURCE`, 5 `SEND_TO_REVIEW`/`EXTRACTION_UNCERTAIN` |
+
 ### 4.3 Million-row proof
 The records below are kept as run. On 2026-12-24 the column `source` was renamed
 `data_source` in all dbt models (decision log); queries run after that use `data_source`.
