@@ -1172,12 +1172,38 @@ exactly one outcome. All three actions and both main review reasons have appeare
 log (`DOMAIN_UNCLEAR` through the demo).
 
 ## 7. Streamlit app
+App folder `learningpath_app/`: entry file `learningpath_app.py`, one file per page in
+`app_pages/`, shared connection and query helpers in `learningpath_db.py`.
+
+| Page | Reads | Writes |
+| --- | --- | --- |
+| Catalog | `dim_resource_catalog` joined to `catalog_published` (published resources only) | — |
+| Review Queue + Agent Log | `review_queue` (open review tasks), `stg_extracted_docs` (per-field AI confidence), the README on its stage, `agent_action_log` | `review_queue`, `catalog_published` or `catalog_rejected` |
+| Pipeline Runs | `TASK_HISTORY` (latest `RUN_PIPELINE` run), `raw_load_log` | — (Start pipeline run: `EXECUTE TASK`, viewer `MANA` only) |
+
+- Search and filters run in SQL with bound parameters; 200 rows per page; sort by last
+  loaded (default) or title.
+- **Reviewer decision:** Approve or Reject closes the review task (status, reviewer,
+  note, `reviewed_at`) and writes the outcome in one transaction: `catalog_published`
+  with reason `REVIEWER_APPROVED`, or `catalog_rejected` with `REVIEWER_REJECTED`. It is
+  not written to `agent_action_log`; the Agent Log tab shows it from `review_queue`.
+- The Review Queue highlights each extracted field with AI confidence below the trust
+  level (0.80) and shows the README next to it.
 - Runs as Streamlit in Snowflake with the owner's rights; queries only the catalog,
   review, log, and quality tables.
-- Reviewer actions update `review_queue` and record the viewer's username.
 - **Sharing with test users:** `GRANT USAGE ON STREAMLIT <db>.<schema>.<app> TO ROLE <role>;`,
   then share the app-viewer URL (from `DESCRIBE STREAMLIT`). Requires permission to
   grant in the bootcamp account; test users must have users in the same account.
+
+**App tests (2026-12-29)**
+
+| Test | Result |
+| --- | --- |
+| Catalog header | 1,126,220 published resources, last refreshed 2026-12-28 19:42 UTC |
+| Keyword search "kubernetes" + domain DevOps | 5,277 matches in 1.7 s (1.1M rows) |
+| Review Queue field check | all 125 open review tasks show per-field AI confidence; e.g. syllabus "Analytics Engineering": format 0.57 and hours 0.57 highlighted |
+| Pipeline Runs | latest run: 5 steps `SUCCEEDED`, 19:31–19:44 UTC; load units 1 arXiv partial, 4 GitHub done, 10 GitHub partial |
+| **Reviewer approval** | MANA approved the review task for syllabus "Analytics Engineering" (hours 123 checked against the PDF) at 16:38 UTC. `review_queue`: status `approved`, reviewer `MANA`. `catalog_published`: reason `REVIEWER_APPROVED`. `agent_action_log`: 0 rows for the decision, as designed. The resource appeared in the Catalog search. Review queue: 124 open, 1 approved |
 
 ## 8. Operations and troubleshooting
 | Symptom | Check |
