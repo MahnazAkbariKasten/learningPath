@@ -148,7 +148,7 @@ fully blind relabel so the labeler can see past choices; this can anchor the rev
 **Not done:** a second labeler. Two or more independent labelers and an agreement score
 are recommended practice; learningPath is a one-person team. Recorded as a limitation.
 
-**Implemented in:** technical manual 5.6; `labeling_app/streamlit_app.py`;
+**Implemented in:** technical manual 5.6; `labeling_app/labeling_app.py`;
 `sql/setup_labeling.sql`.
 
 ---

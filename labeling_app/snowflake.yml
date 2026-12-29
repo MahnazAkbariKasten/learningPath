@@ -7,8 +7,8 @@ entities:
       database: BOOTCAMP
       schema: LEARNINGPATH
     query_warehouse: COMPUTE_WH
-    main_file: streamlit_app.py
+    main_file: labeling_app.py
     artifacts:
-      - streamlit_app.py
+      - labeling_app.py
       - pyproject.toml
       - .streamlit/config.toml

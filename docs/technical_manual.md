@@ -886,7 +886,7 @@ shuffled so the row order doesn't reveal the domain or the data source. The file
 `description` (first 300 characters) and two columns for the labeler: `my_domain` and
 `note`. It does not show the pipeline's answer (blind labeling).
 
-**How to label.** Use the labeling app (`labeling_app/streamlit_app.py`, run as a
+**How to label.** Use the labeling app (`labeling_app/labeling_app.py`, run as a
 Streamlit preview in the workspace). It shows one resource at a time with the rubric
 below in the sidebar; one click on a domain saves the label and moves on.
 - Setup, once: `dbt seed --select labeled_sample` (112 rows loaded into
