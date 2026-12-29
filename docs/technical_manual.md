@@ -192,8 +192,10 @@ never fails: it breaks a rule or gets an agent action.
 | Term | Meaning | Where it shows | Stops the pipeline run? |
 | --- | --- | --- | --- |
 | Quarantined record | A record that breaks a row-level rule (e.g. "free" with a price of 499) | `quarantine_resources` | No |
-| Review task | The agent's `SEND_TO_REVIEW` action for one resource | `REVIEW_QUEUE` | No |
-| Rejected resource | The agent's `REJECT` action for one resource | `CATALOG_REJECTED` | No |
+| Review task | The agent's `SEND_TO_REVIEW` action for one resource; open until a reviewer decides it | `REVIEW_QUEUE` | No |
+| Reviewer decision | A person's Approve or Reject on one open review task, in the app; closes the task with status `approved` or `rejected`, the reviewer's username and note. Not an agent action, so not in `AGENT_ACTION_LOG` | `REVIEW_QUEUE` | No |
+| Published resource | A resource the agent published (`SOURCE_RULE`, `AI_APPROVED`) or a reviewer approved (`REVIEWER_APPROVED`); only these appear in the app's Catalog | `CATALOG_PUBLISHED` | No |
+| Rejected resource | A resource the agent rejected (`NOT_A_LEARNING_RESOURCE`) or a reviewer rejected (`REVIEWER_REJECTED`) | `CATALOG_REJECTED` | No |
 | Load unit | One arXiv month or one GitHub topic-year, loaded as a single piece | `RAW_LOAD_LOG` | — |
 | Partial load unit | A load unit that loaded without errors but is not complete yet (current period, or GitHub's 1,000-result limit); loaded again on the next run | `RAW_LOAD_LOG.status = 'partial'` | No |
 | Failed load unit | A load unit that still ended with an error after all retries (e.g. arXiv answers 503 every time) | `RAW_LOAD_LOG.status = 'failed'` | Yes, after all loads finish |
@@ -1079,7 +1081,7 @@ models without mixing their decisions up:
 | `agent_version` | version of the decision logic; raised whenever steps, thresholds, model or prompt change | `curator_agent_v1` |
 | `ai_explanation` | the model's own words, when it decided | "a software library, not a resource whose purpose is to teach" |
 
-The app's Agent Log page and the demo read from this table.
+The app's Agent Log tab and the demo read from this table.
 
 **Approach: cheap checks first, AI last.** For each resource, in order; **the first
 match wins**:

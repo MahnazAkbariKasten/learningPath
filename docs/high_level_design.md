@@ -78,8 +78,8 @@ SOURCES
         |
         v
 [7] STREAMLIT APP
-    Catalog | Review Queue | Agent Log | Quality & Lineage
-    reviewer approve/reject -> written back to review_queue
+    Catalog | Review Queue + Agent Log | Pipeline Runs
+    reviewer approve/reject -> review_queue + catalog_published / catalog_rejected
 ```
 
 Orchestration: one command, `EXECUTE TASK RUN_PIPELINE`, runs boxes 1 → 6 in order
@@ -243,13 +243,20 @@ domains → a reviewer picks UX → it is published, and the log shows every ste
   learning resources.
 
 ### 3.7 Streamlit app
-A Streamlit in Snowflake app with four pages: Catalog, Review Queue, Agent Log, and
-Quality & Lineage. Reviewer decisions are written back to `review_queue` with the
-reviewer's username, which keeps a person in the loop.
+A Streamlit in Snowflake app with three pages:
 
-As the bootcamp requires, the app shows the pipeline results (the catalog and
-quality results), **when the data was last refreshed**, and the **agent's action
-history** (the Agent Log page).
+| Page | For | Shows |
+| --- | --- | --- |
+| Catalog | learners | published resources: keyword search, filters (domain, source, cost, length, format, level), sort by last loaded or title |
+| Review Queue + Agent Log | reviewers, evaluators | open review tasks with the uncertain fields highlighted next to the source file, Approve / Reject; every agent decision by run and per resource |
+| Pipeline Runs | evaluators, the pipeline admin | live status of each pipeline step and load unit, error messages; Start pipeline run for the admin only |
+
+A reviewer decision closes the review task with the reviewer's username and note, and
+publishes or rejects the resource, which keeps a person in the loop. The Quality &
+Lineage page from the proposal is optional (Dec 30, if time allows).
+
+As the bootcamp requires, the app shows the pipeline results (the catalog), **when the
+data was last refreshed**, and the **agent's action history** (the Agent Log tab).
 
 ### 3.8 Saved search preferences (good to have, if time allows)
 Users can save their catalog search criteria as named presets (domains, cost,

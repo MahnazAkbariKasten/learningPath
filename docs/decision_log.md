@@ -6,6 +6,32 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-29 — Streamlit app: three pages
+
+**Change:** the app has three pages instead of the proposal's four: Catalog, Review
+Queue + Agent Log, and Pipeline Runs. Quality & Lineage is optional (Dec 30, if time
+allows).
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Review Queue and Agent Log | one page, two tabs | a reviewer needs the agent's evidence next to the task |
+| Pipeline Runs page | added (not in the proposal) | live status of each step and load unit, with error messages, from `TASK_HISTORY` and `RAW_LOAD_LOG` |
+| Catalog search | keyword (`ILIKE`) on title and description, in SQL with bound parameters | simple and exact; 1.7 s on 1.1M rows. Meaning-based search (Cortex Search) is optional, if time allows |
+| Catalog sort | Last loaded (default) or Title | the two dates available in the catalog; "last updated at the source" needs a new column (backlog) |
+| Reviewer decision | closes the review task and writes `CATALOG_PUBLISHED` (`REVIEWER_APPROVED`) or `CATALOG_REJECTED` (`REVIEWER_REJECTED`) in one transaction; **not** written to `AGENT_ACTION_LOG` | the agent didn't make it, and each table keeps one meaning; the agent leaves a reviewed resource alone unless its data changes (hash check) |
+| Review Queue fields | each extracted field with its AI confidence; fields below 0.80 highlighted; the README shown next to them | the reason alone didn't tell the reviewer what to check |
+| Start pipeline run | button enabled only for viewer `MANA`, checked again on click | a run calls arXiv and GitHub; role-based permission is in the backlog |
+
+**Not built:** picking a domain for a `DOMAIN_UNCLEAR` review task (high-level design
+3.6 example). The app offers Approve or Reject only. No real resource is unclear today
+(technical manual 6).
+
+**Where:** `learningpath_app/`; technical manual 3.6 (glossary), 7; user manual 4;
+`high_level_design.md` box [7] and 3.7. Tested 2026-12-29 with one real approval and one
+real rejection (technical manual 7).
+
+---
+
 ## 2026-12-28 — `run_pipeline` as a task graph
 
 **Change:** the pipeline is a Snowflake task graph, started with one command,
