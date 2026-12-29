@@ -1204,6 +1204,7 @@ App folder `learningpath_app/`: entry file `learningpath_app.py`, one file per p
 | Review Queue field check | all 125 open review tasks show per-field AI confidence; e.g. syllabus "Analytics Engineering": format 0.57 and hours 0.57 highlighted |
 | Pipeline Runs | latest run: 5 steps `SUCCEEDED`, 19:31–19:44 UTC; load units 1 arXiv partial, 4 GitHub done, 10 GitHub partial |
 | **Reviewer approval** | MANA approved the review task for syllabus "Analytics Engineering" (hours 123 checked against the PDF) at 16:38 UTC. `review_queue`: status `approved`, reviewer `MANA`. `catalog_published`: reason `REVIEWER_APPROVED`. `agent_action_log`: 0 rows for the decision, as designed. The resource appeared in the Catalog search. Review queue: 124 open, 1 approved |
+| **Reviewer rejection** | MANA rejected the review task for GitHub repo "Dannyzen/openresearch" at 17:43 UTC, note "It's out of scope, not a learning material in PM domain." `review_queue`: status `rejected`, reviewer `MANA`, note saved. `catalog_rejected`: reason `REVIEWER_REJECTED`. `catalog_published`: 0 rows, so it isn't in the Catalog. `agent_action_log`: 0 rows for the decision, as designed. Review queue: 123 open, 1 approved, 1 rejected |
 
 ## 8. Operations and troubleshooting
 | Symptom | Check |
