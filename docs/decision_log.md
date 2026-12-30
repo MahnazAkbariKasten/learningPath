@@ -37,7 +37,7 @@ allows).
 | Review Queue and Agent Log | one page, two tabs | a reviewer needs the agent's evidence next to the task |
 | Pipeline Runs page | added (not in the proposal) | live status of each step and load unit, with error messages, from `TASK_HISTORY` and `RAW_LOAD_LOG` |
 | Catalog search | keyword (`ILIKE`) on title and description, in SQL with bound parameters | simple and exact; 1.7 s on 1.1M rows. Meaning-based search (Cortex Search) is optional, if time allows |
-| Catalog sort | Last loaded (default) or Title | the two dates available in the catalog; "last updated at the source" needs a new column (backlog) |
+| Catalog sort | Last loaded (default), Domain confidence (added 2026-12-30, instructor feedback 2.8) or Title | the columns available in the catalog; "last updated at the source" needs a new column (backlog) |
 | Reviewer decision | closes the review task and writes `CATALOG_PUBLISHED` (`REVIEWER_APPROVED`) or `CATALOG_REJECTED` (`REVIEWER_REJECTED`) in one transaction; **not** written to `AGENT_ACTION_LOG` | the agent didn't make it, and each table keeps one meaning; the agent leaves a reviewed resource alone unless its data changes (hash check) |
 | Review Queue fields | each extracted field with its AI confidence; fields below 0.80 highlighted; the README shown next to them | the reason alone didn't tell the reviewer what to check |
 | Start pipeline run | button enabled only for viewer `MANA`, checked again on click | a run calls arXiv and GitHub; role-based permission is in the backlog |

@@ -46,7 +46,8 @@ the data was last refreshed.
   - Format: text / repo / course / program
   - Level: beginner (how to start) / intermediate (practical features) /
     advanced (advanced features) / pro (what happens under the hood)
-- **Sort** by Last loaded (default, newest first) or Title, in either order.
+- **Sort** by Last loaded (default, newest first), Domain confidence (how sure the
+  system is about the domain) or Title, in either order.
 - Click **Search** to apply. Results come 200 at a time; use **Next 200** and
   **Previous 200**.
 - Each result shows the title, a link, the source, domains, format, level, estimated

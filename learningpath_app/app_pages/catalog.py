@@ -13,6 +13,7 @@ PAGE_SIZE = 200
 # bound parameter).
 SORT_COLUMNS = {
     "Last loaded": "c.loaded_at",
+    "Domain confidence": "c.domain_confidence",
     "Title": "c.title",
 }
 DOMAIN_LABELS = {
@@ -81,6 +82,7 @@ def load_page(filters: dict, sort: str, descending: bool, offset: int):
             c.url,
             c.data_source,
             array_to_string(c.domains, ', ') as domains,
+            c.domain_confidence,
             c.format,
             c.level,
             c.est_hours,
@@ -156,7 +158,10 @@ with st.form("filters"):
     with cols[1]:
         direction = st.radio(
             "Order",
-            ["Descending (newest first, Z–A)", "Ascending (oldest first, A–Z)"],
+            [
+                "Descending (newest, highest, Z–A first)",
+                "Ascending (oldest, lowest, A–Z first)",
+            ],
             horizontal=True,
         )
     st.form_submit_button("Search", type="primary")
@@ -202,6 +207,9 @@ st.dataframe(
         "FORMAT": "Format",
         "LEVEL": "Level",
         "EST_HOURS": st.column_config.NumberColumn("Hours", format="%.1f"),
+        "DOMAIN_CONFIDENCE": st.column_config.NumberColumn(
+            "Domain confidence", format="%.2f"
+        ),
         "LENGTH_TYPE": "Length",
         "COST_TYPE": "Cost",
         "PRICE": st.column_config.NumberColumn("Price", format="%.2f"),

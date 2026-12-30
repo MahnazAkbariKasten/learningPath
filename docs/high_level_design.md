@@ -247,7 +247,7 @@ A Streamlit in Snowflake app with four pages:
 
 | Page | For | Shows |
 | --- | --- | --- |
-| Catalog | learners | published resources: keyword search, filters (domain, source, cost, length, format, level), sort by last loaded or title |
+| Catalog | learners | published resources: keyword search, filters (domain, source, cost, length, format, level), sort by last loaded, domain confidence or title |
 | Review Queue + Agent Log | reviewers, evaluators | open review tasks with the uncertain fields highlighted next to the source file, Approve / Reject; every agent decision by run and per resource |
 | Pipeline Runs | evaluators, the pipeline admin | live status of each pipeline step and load unit, error messages; Start pipeline run for the admin only |
 | dbt Docs | evaluators | dbt's documentation: models, columns, tests, SQL, and the lineage graph |
