@@ -3,9 +3,27 @@ definition_version: 2
 entities:
   learningpath_app:
     type: streamlit
-    query_warehouse: COMPUTE_WH
-    compute_pool: SYSTEM_COMPUTE_POOL_CPU
-    main_file: learningpath_app.py
+    meta:
+      use_mixins:
+        - streamlit_shared
+    identifier:
+      name: ''
+      database: BOOTCAMP
+      schema: LEARNINGPATH
+    title: Learning Path
+  Learning Path target:
+    type: streamlit
+    meta:
+      use_mixins:
+        - streamlit_shared
+      role: ALL_USERS_ROLE
+    identifier:
+      name: T_LBAH6HW6E723YZ
+      database: BOOTCAMP
+      schema: LEARNINGPATH
+    title: 'Learning Path '
+mixins:
+  streamlit_shared:
     artifacts:
       - pyproject.toml
       - learningpath_app.py
@@ -14,3 +32,6 @@ entities:
       - app_pages/catalog.py
       - app_pages/review_queue_agent_log.py
       - app_pages/pipeline_runs.py
+    query_warehouse: COMPUTE_WH
+    compute_pool: SYSTEM_COMPUTE_POOL_CPU
+    main_file: learningpath_app.py
