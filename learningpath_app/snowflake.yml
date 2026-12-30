@@ -1,27 +1,15 @@
 # created-by: streamlit-in-workspaces; skill-version=1.1.0
 definition_version: 2
 entities:
-  learningpath_app:
-    type: streamlit
-    meta:
-      use_mixins:
-        - streamlit_shared
-    identifier:
-      name: ''
-      database: BOOTCAMP
-      schema: LEARNINGPATH
-    title: Learning Path
   Learning Path target:
     type: streamlit
     meta:
       use_mixins:
         - streamlit_shared
-      role: ALL_USERS_ROLE
     identifier:
       name: T_LBAH6HW6E723YZ
       database: BOOTCAMP
       schema: LEARNINGPATH
-    title: 'Learning Path '
 mixins:
   streamlit_shared:
     artifacts:
@@ -34,6 +22,13 @@ mixins:
       - app_pages/pipeline_runs.py
       - app_pages/dbt_docs.py
       - dbt_docs/learningpath_dbt_docs.html
+    title: 'Learning Path '
     query_warehouse: COMPUTE_WH
     compute_pool: SYSTEM_COMPUTE_POOL_CPU
+    meta:
+      role: ALL_USERS_ROLE
+    grants:
+      - privilege: USAGE
+        role: ALL_USERS_ROLE
+        with_grant_option: true
     main_file: learningpath_app.py
