@@ -1182,6 +1182,7 @@ App folder `learningpath_app/`: entry file `learningpath_app.py`, one file per p
 | Catalog | `dim_resource_catalog` joined to `catalog_published` (published resources only) | — |
 | Review Queue + Agent Log | `review_queue` (open review tasks), `stg_extracted_docs` (per-field AI confidence), the README on its stage, `agent_action_log` | `review_queue`, `catalog_published` or `catalog_rejected` |
 | Pipeline Runs | `TASK_HISTORY` (latest `RUN_PIPELINE` run), `raw_load_log` | — (Start pipeline run: `EXECUTE TASK`, viewer `MANA` only) |
+| dbt Docs | `dbt_docs/learningpath_dbt_docs.html`, a file shipped with the app (no queries) | — |
 
 - Search and filters run in SQL with bound parameters; 200 rows per page; sort by last
   loaded (default) or title.
@@ -1208,6 +1209,7 @@ App folder `learningpath_app/`: entry file `learningpath_app.py`, one file per p
 | **Reviewer approval** | MANA approved the review task for syllabus "Analytics Engineering" (hours 123 checked against the PDF) at 16:38 UTC. `review_queue`: status `approved`, reviewer `MANA`. `catalog_published`: reason `REVIEWER_APPROVED`. `agent_action_log`: 0 rows for the decision, as designed. The resource appeared in the Catalog search. Review queue: 124 open, 1 approved |
 | **Reviewer rejection** | MANA rejected the review task for GitHub repo "Dannyzen/openresearch" at 17:43 UTC, note "It's out of scope, not a learning material in PM domain." `review_queue`: status `rejected`, reviewer `MANA`, note saved. `catalog_rejected`: reason `REVIEWER_REJECTED`. `catalog_published`: 0 rows, so it isn't in the Catalog. `agent_action_log`: 0 rows for the decision, as designed. Review queue: 123 open, 1 approved, 1 rejected |
 | **Deployed app** | Deployed from the workspace (Snowsight Deploy) on 2026-12-29 20:10 UTC as `BOOTCAMP.LEARNINGPATH.T_LBAH6HW6E723YZ`, title "Learning Path", owner role `ALL_USERS_ROLE`, entry file `learningpath_app.py`, compute pool `SYSTEM_COMPUTE_POOL_CPU`, warehouse `COMPUTE_WH`. The deploy target is saved in `learningpath_app/snowflake.yml`. A test user opened the app and searched the Catalog successfully. Approve and Reject were tested by the owner (rows above) |
+| **dbt Docs page (2026-12-30)** | Generated with `dbt docs generate --static` (11 models, 95 tests, 7 seeds, 3 sources; one 2.9 MB file, generated 2026-12-30 18:16 UTC). In the preview: the docs open inside the page; the lineage graph opens and shows what feeds `dim_resource_catalog`; `quarantine_resources` shows its columns with test badges (U unique, N not null, A accepted values); `assert_classification_accuracy` is listed under tests. Catalog, Review Queue + Agent Log and Pipeline Runs unchanged |
 
 ## 8. Operations and troubleshooting
 | Symptom | Check |
@@ -1215,6 +1217,7 @@ App folder `learningpath_app/`: entry file `learningpath_app.py`, one file per p
 | `dbt build` fails a test | A catalog-level test failed; check the dbt test output (records that break a rule don't fail the build; they appear in `quarantine_resources`) |
 | Failed pipeline run | Run `pipeline/verify_pipeline.sql`: the step with state `FAILED` and its error message. The steps after it didn't run, so nothing new was published. Fix the cause, then run `EXECUTE TASK RUN_PIPELINE` again; finished work is skipped |
 | Failed load unit | `RAW_LOAD_LOG` rows with `status = 'failed'` and their `message` (e.g. a source not answering). The next pipeline run loads it again |
+| dbt Docs page is out of date | It shows the dbt project as of its generation date (shown on the page). After a change in `dbt/`: run `dbt docs generate --static` (the workspace's dbt command writes outside the workspace files, so run it from a terminal with `--target-path` and a profile), copy `target/static_index.html` to `learningpath_app/dbt_docs/learningpath_dbt_docs.html`, then deploy the app again |
 | Pipeline built old dbt code | The dbt project object holds the files from its last deploy; after any change in `dbt/`, deploy again (`pipeline/deploy_dbt_project.sql`, section 2) |
 | Agent wrote nothing | Confirm `dim_resource_catalog` has new rows; check `agent_action_log` for the last `run_id` |
 | App shows old data | Compare the "last refreshed" value to `MAX(loaded_at)`; rerun the pipeline |

@@ -28,7 +28,7 @@ reviews the resource.
 3. If you see an access error, ask the owner to grant your role access to the app.
 
 ## 4. Pages
-The app has three pages, in the menu at the top.
+The app has four pages, in the menu at the top.
 
 ### 4.1 Catalog
 Find learning resources. The top line shows how many resources are published and when
@@ -101,9 +101,16 @@ every 30 seconds while the page is open (switch off with the toggle).
 - **Start pipeline run:** only the pipeline admin can use it. For everyone else it's
   greyed out: "You need permission to run the pipeline. Contact the admin."
 
-### 4.4 Quality & Lineage (optional, not built yet)
-Planned if time allows: data quality test results, classification accuracy per
-domain, and tracing a field to its source file.
+### 4.4 dbt Docs
+For evaluators. dbt's documentation for the project, inside the app:
+- **Every model** (staging, intermediate, marts): its description, columns, and SQL.
+- **Tests:** in a model's **Columns** table, the Tests column shows a badge per test
+  (U unique, N not null, A accepted values). Custom tests, such as
+  `assert_classification_accuracy`, are listed under **tests** in the sidebar.
+- **Lineage:** the blue button at the bottom right opens the graph from the raw
+  sources to the catalog; click a model to see what feeds it and what it feeds.
+- The date the docs were generated is shown at the top. **Download** opens the same
+  docs in your browser.
 
 ## 5. FAQ
 **Why can't I find a resource I know exists?**

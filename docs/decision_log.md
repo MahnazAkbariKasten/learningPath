@@ -6,6 +6,26 @@ why, and where it is implemented. Newest entries first.
 
 ---
 
+## 2026-12-30 — dbt Docs page instead of Quality & Lineage
+
+**Change:** the app's fourth page is **dbt Docs**: dbt's own documentation site,
+generated with `dbt docs generate --static` and shipped with the app as one file. It
+shows every model with its description, columns, tests and SQL, and the lineage graph
+from the raw sources to the catalog. It replaces the optional Quality & Lineage page.
+
+**Why:** the lineage and the tests already live in the dbt project, so dbt's site shows
+them from one source of truth, with no new queries or drawings to maintain. The field
+trace to the source file is already on the Review Queue tab.
+
+**Trade-off:** the page is a snapshot from its generation date (shown on the page).
+After a change in `dbt/`, regenerate, copy and redeploy (technical manual 8).
+
+**Where:** `learningpath_app/app_pages/dbt_docs.py`,
+`learningpath_app/dbt_docs/learningpath_dbt_docs.html`; technical manual 7, 8; user
+manual 4.4; `high_level_design.md` box [7] and 3.7.
+
+---
+
 ## 2026-12-29 — Streamlit app: three pages
 
 **Change:** the app has three pages instead of the proposal's four: Catalog, Review

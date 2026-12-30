@@ -78,7 +78,7 @@ SOURCES
         |
         v
 [7] STREAMLIT APP
-    Catalog | Review Queue + Agent Log | Pipeline Runs
+    Catalog | Review Queue + Agent Log | Pipeline Runs | dbt Docs
     reviewer approve/reject -> review_queue + catalog_published / catalog_rejected
 ```
 
@@ -243,17 +243,18 @@ domains → a reviewer picks UX → it is published, and the log shows every ste
   learning resources.
 
 ### 3.7 Streamlit app
-A Streamlit in Snowflake app with three pages:
+A Streamlit in Snowflake app with four pages:
 
 | Page | For | Shows |
 | --- | --- | --- |
 | Catalog | learners | published resources: keyword search, filters (domain, source, cost, length, format, level), sort by last loaded or title |
 | Review Queue + Agent Log | reviewers, evaluators | open review tasks with the uncertain fields highlighted next to the source file, Approve / Reject; every agent decision by run and per resource |
 | Pipeline Runs | evaluators, the pipeline admin | live status of each pipeline step and load unit, error messages; Start pipeline run for the admin only |
+| dbt Docs | evaluators | dbt's documentation: models, columns, tests, SQL, and the lineage graph |
 
 A reviewer decision closes the review task with the reviewer's username and note, and
-publishes or rejects the resource, which keeps a person in the loop. The Quality &
-Lineage page from the proposal is optional (Dec 30, if time allows).
+publishes or rejects the resource, which keeps a person in the loop. The dbt Docs page
+takes the place of the proposal's Quality & Lineage page.
 
 As the bootcamp requires, the app shows the pipeline results (the catalog), **when the
 data was last refreshed**, and the **agent's action history** (the Agent Log tab).

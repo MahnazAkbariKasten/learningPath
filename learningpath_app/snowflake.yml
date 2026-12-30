@@ -32,6 +32,8 @@ mixins:
       - app_pages/catalog.py
       - app_pages/review_queue_agent_log.py
       - app_pages/pipeline_runs.py
+      - app_pages/dbt_docs.py
+      - dbt_docs/learningpath_dbt_docs.html
     query_warehouse: COMPUTE_WH
     compute_pool: SYSTEM_COMPUTE_POOL_CPU
     main_file: learningpath_app.py

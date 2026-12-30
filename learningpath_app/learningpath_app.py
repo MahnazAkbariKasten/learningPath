@@ -1,4 +1,4 @@
-"""learningPath: catalog, review queue and agent log, and pipeline runs."""
+"""learningPath: catalog, review queue and agent log, pipeline runs, dbt docs."""
 
 import streamlit as st
 
@@ -20,6 +20,11 @@ page = st.navigation(
             "app_pages/pipeline_runs.py",
             title="Pipeline Runs",
             icon=":material/monitoring:",
+        ),
+        st.Page(
+            "app_pages/dbt_docs.py",
+            title="dbt Docs",
+            icon=":material/account_tree:",
         ),
     ],
     position="top",
