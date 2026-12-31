@@ -763,6 +763,15 @@ see the Dec 24 quarantine rules.
 own documents (`content_note` in the seed). Prices and hours may differ from the providers'
 current pages; the note is shown in the app and README.
 
+**Spot check against the PDFs (2026-12-30)** — three syllabi checked by hand: each
+extracted value matches its PDF. The PDFs were not compared with the providers' websites.
+
+| Syllabus | Extracted | PDF says | Result |
+| --- | --- | --- | --- |
+| dataexpert-analytics-engineering-bootcamp (the one published syllabus) | $3,000, 123 h | $3,000, 123+ hours | matches |
+| datacamp-python-for-data-engineering-track | $13.88, 40 h | $13.75–$14 per month (average $13.88), about 40 hours | matches; the catalog has no "per month" field, so the price reads as a one-off cost. Price score 0.32 is below the 0.55 quarantine cutoff, so the record is quarantined (`LOW_EXTRACTION_CONFIDENCE`) |
+| stanford_cs329z_syllabus | $4,866, 120 h | $4,866; about 30 class hours plus demos, and 9–15 study hours a week for 10 weeks | price matches; 120 h fits within the stated range |
+
 ## 5. Data quality
 Quality is checked at two levels so that one bad record doesn't stop the pipeline.
 
