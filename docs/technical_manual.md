@@ -276,6 +276,31 @@ every step `SUCCEEDED`, 19:31–19:44 UTC (12.5 min).
 | PIPELINE_DBT_BUILD | 19:43–19:44 (44 s) | `dbt build` passed; catalog 1,121,641 → 1,126,648, quarantine 59 |
 | PIPELINE_AGENT | 19:44 (18 s) | 6,612 new or changed resources decided: 6,598 `PUBLISH`/`SOURCE_RULE`, 6 `PUBLISH`/`AI_APPROVED`, 3 `REJECT`/`NOT_A_LEARNING_RESOURCE`, 5 `SEND_TO_REVIEW`/`EXTRACTION_UNCERTAIN` |
 
+**Run that completed the 2026 loads (2027-01-01).** Started with **Start pipeline run** on
+the app's Pipeline Runs page (its first use), which runs `EXECUTE TASK
+BOOTCAMP.LEARNINGPATH.RUN_PIPELINE`. Every step `SUCCEEDED`, 18:07–18:21 UTC (13.4 min);
+the page showed each step as it finished.
+
+| Step | Time (UTC) | Result |
+| --- | --- | --- |
+| RUN_PIPELINE | 18:07 | started the chain |
+| PIPELINE_LOAD | 18:07–18:19 (713 s) | the 11 partial load units of 2026 are now `done`: arXiv `2026-12` (38,646 rows merged) and the 10 GitHub topic-years `*/2026`. New `partial` units, as expected: arXiv `2027-01` to `2027-12` (future months, 0 rows) and `*/2027`. 0 failed load units; no 2026 unit left `partial` |
+| PIPELINE_EXTRACT | 18:19–18:20 (26 s) | succeeded |
+| PIPELINE_DBT_BUILD | 18:20–18:20 (47 s) | `dbt build` passed; catalog 1,126,648 → 1,130,254, quarantine 59 → 60 |
+| PIPELINE_AGENT | 18:20–18:21 (17 s) | 4,882 new or changed resources decided: 4,868 `PUBLISH`/`SOURCE_RULE`, 4 `PUBLISH`/`AI_APPROVED`, 4 `REJECT`/`NOT_A_LEARNING_RESOURCE`, 6 `SEND_TO_REVIEW`/`EXTRACTION_UNCERTAIN`. Reviewed resources were left alone (e.g. "Analytics Engineering" has no new decision) |
+
+Verify scripts after the run (`ingestion/verify_arxiv.sql`, `ingestion/verify_github.sql`,
+`pipeline/verify_pipeline.sql`):
+
+| Check | Result |
+| --- | --- |
+| `RAW_ARXIV` duplicates / rows without title | 1,088,785 rows, 0 / 0; datestamps 2005-10-03 to 2026-12-31 |
+| arXiv months | 324 `done` (2000-01 to 2026-12), 12 `partial` (2027) |
+| arXiv POC categories | cs.AI 222,170; cs.DB 12,934; cs.HC 35,112; cs.LG 308,503; cs.SE 32,252 (close to 4.4) |
+| `RAW_GITHUB` duplicates / rows without url | 41,509 rows, 0 / 0 |
+| GitHub filter | fewest stars 10; 0 below 10 stars, 0 forks, 0 archived |
+| GitHub units | 194 `done`, 10 `partial` (2027), 0 `running` or `failed` |
+
 ### 4.3 Million-row proof
 The records below are kept as run. On 2026-12-24 the column `source` was renamed
 `data_source` in all dbt models (decision log); queries run after that use `data_source`.
@@ -396,6 +421,18 @@ PASS=29, WARN=0, ERROR=0 (1 seed, 2 models, 26 tests, 15.6 s). New tests: seed
 | **total** | **1,121,700** | 1,121,700 | 20 | 21 | 14 | 20 |
 
 For the 5 syllabi without a known provider link, `url` is the PDF's stage path.
+
+**Million-row count after the 2026 loads were completed (2027-01-01)**, same query as above
+with `data_source`:
+
+| data_source | resource_records | distinct_resource_ids |
+| --- | --- | --- |
+| arxiv | 1,088,785 | 1,088,785 |
+| github | 41,509 | 41,509 |
+| **total** | **1,130,294** | 1,130,294 |
+
+Catalog 1,130,254 + quarantine 60 = 1,130,314 = this total + 20 syllabi, so no record is
+lost between staging and the marts.
 
 ### 4.4 Source-size proof of concept (2026-12-20)
 Before building the loaders, each source was asked how many records it has, to
@@ -768,7 +805,7 @@ extracted value matches its PDF. The PDFs were not compared with the providers' 
 
 | Syllabus | Extracted | PDF says | Result |
 | --- | --- | --- | --- |
-| dataexpert-analytics-engineering-bootcamp (the one published syllabus) | $3,000, 123 h | $3,000, 123+ hours | matches |
+| dataexpert-analytics-engineering-bootcamp (published after a reviewer approved it) | $3,000, 123 h | $3,000, 123+ hours | matches |
 | datacamp-python-for-data-engineering-track | $13.88, 40 h | $13.75–$14 per month (average $13.88), about 40 hours | matches; the catalog has no "per month" field, so the price reads as a one-off cost. Price score 0.32 is below the 0.55 quarantine cutoff, so the record is quarantined (`LOW_EXTRACTION_CONFIDENCE`) |
 | stanford_cs329z_syllabus | $4,866, 120 h | $4,866; about 30 class hours plus demos, and 9–15 study hours a week for 10 weeks | price matches; 120 h fits within the stated range |
 
@@ -856,7 +893,7 @@ build included the `source` → `data_source` rename.
   score (e.g. DataCamp price 0.32, AI Makerspace format 0.47).
 
 ### 5.5 Bad-record demo run (2026-12-24)
-Script: `sql/demo_bad_record.sql`. The demo record is a fake GitHub repo
+Script: `demo/demo_bad_record.sql`. The demo record is a fake GitHub repo
 (`repo_id = -1`) rather than a syllabus: syllabi must be in the seed, which dbt
 reloads from the CSV, and each syllabus PDF is scored by AI_COMPLETE.
 
@@ -1098,7 +1135,7 @@ match wins**:
    `DOMAIN_UNCLEAR`. Because a
    domain is tagged only from 0.50, this covers scores from 0.50 to below 0.60; below
    0.50 a resource has no domain and is out of scope, not unclear. No real resource
-   triggers it today, so a demo record shows it (`sql/demo_domain_unclear_record.sql`).
+   triggers it today, so a demo record shows it (`demo/demo_domain_unclear_record.sql`).
 2. **Extraction confidence check** (SQL rule): AI-extracted fields with confidence
    0.55–0.80, or with no confidence at all → `SEND_TO_REVIEW` / `EXTRACTION_UNCERTAIN`.
 3. **Field source check** (SQL rule): fields from source rules → `PUBLISH` /
@@ -1164,7 +1201,7 @@ The prompt was rewritten and the version raised to `curator_agent_v2`.
 | 5 | `CALL RUN_CURATOR_AGENT(TRUE)` after the v2 change | candidates: only the 633 resources the AI decided under v1. SQL-rule decisions are not repeated, because they don't depend on the prompt. |
 | 6 | `CALL RUN_CURATOR_AGENT()` (v2) | learning resource check: `PUBLISH` / `AI_APPROVED` 332 (was 85), `REJECT` / `NOT_A_LEARNING_RESOURCE` 301 (was 548) |
 | 7 | `CALL RUN_CURATOR_AGENT()` again, no changes | 0 decisions: unchanged resources are not decided twice |
-| 8 | `sql/demo_domain_unclear_record.sql` | demo record (PM 0.55, UX 0.55) → `SEND_TO_REVIEW` / `DOMAIN_UNCLEAR`, `decision_step` = `domain_score_check`, `decided_by` = `sql_rule`, one open `REVIEW_QUEUE` task; then the record, its decision and its task were deleted (1 row each) |
+| 8 | `demo/demo_domain_unclear_record.sql` | demo record (PM 0.55, UX 0.55) → `SEND_TO_REVIEW` / `DOMAIN_UNCLEAR`, `decision_step` = `domain_score_check`, `decided_by` = `sql_rule`, one open `REVIEW_QUEUE` task; then the record, its decision and its task were deleted (1 row each) |
 
 v1 → v2 for the examples discussed: `seaweedfs/seaweedfs`,
 `selectel/terraform-provider-selectel`, `kubernetes-sigs/bom`, `nuvo/orca` and

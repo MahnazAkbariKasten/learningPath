@@ -29,7 +29,7 @@ a sign-in to the bootcamp Snowflake account. Screenshots are below.
 | Requirement             | How learningPath meets it                                                                                                                                                                         | Evidence                                                                                     |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | Snowflake + dbt         | Raw data in Snowflake; dbt builds staging, intermediate and mart models; one command runs the whole pipeline                                                                                      | [Setup and run](#4-setup-and-run); [technical manual 4](docs/technical_manual.md#4-pipeline) |
-| At least 1,000,000 rows | 1,126,687 resource records at a stated grain                                                                                                                                                      | [Million-row proof](#5-million-row-proof)                                                    |
+| At least 1,000,000 rows | 1,130,294 resource records at a stated grain                                                                                                                                                      | [Million-row proof](#5-million-row-proof)                                                    |
 | Data quality            | 95 dbt tests, including a classification accuracy test; row-level rules quarantine bad records                                                                                                    | [Data quality](#6-data-quality)                                                              |
 | Agentic action          | The curator agent decides publish, send to review or reject for every resource, writes review tasks, and logs the evidence, decision, action and outcome                                          | [Curator agent](#7-curator-agent)                                                            |
 | Frontend                | Streamlit app: catalog, review queue, agent log, pipeline runs, dbt docs; shows when data was last refreshed                                                                                      | [App](#8-app)                                                                                |
@@ -72,8 +72,8 @@ succeeds. The app reads the results. More detail:
 
 | Source                                             | What is loaded                                                                                                                                               | How                                                                                                               | Records   |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------- |
-| [arXiv](https://arxiv.org) computer science (`cs`) | Paper metadata: title, abstract, authors, categories, dates, license                                                                                         | [OAI-PMH interface](https://info.arxiv.org/help/oa/index.html), month by month since 2000                         | 1,085,263 |
-| [GitHub](https://github.com)                       | Repository metadata for 10 topics (at least 10 stars): name, description, topics, license, stars, dates; plus a sample of 797 READMEs (up to 200 per domain) | [GitHub REST API](https://docs.github.com/en/rest)                                                                | 41,424    |
+| [arXiv](https://arxiv.org) computer science (`cs`) | Paper metadata: title, abstract, authors, categories, dates, license                                                                                         | [OAI-PMH interface](https://info.arxiv.org/help/oa/index.html), month by month since 2000                         | 1,088,785 |
+| [GitHub](https://github.com)                       | Repository metadata for 10 topics (at least 10 stars): name, description, topics, license, stars, dates; plus a sample of 797 READMEs (up to 200 per domain) | [GitHub REST API](https://docs.github.com/en/rest)                                                                | 41,509    |
 | Course syllabi                                     | 20 PDF syllabi of bootcamps and courses, 4 domains                                                                                                           | uploaded to a stage; list with source links in [`dbt/seeds/syllabus_sources.csv`](dbt/seeds/syllabus_sources.csv) | 20        |
 
 ### Attribution and license
@@ -84,16 +84,16 @@ succeeds. The app reads the results. More detail:
 | GitHub         | API use is subject to the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (section H, API terms) and the [Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies): no spam, no selling personal information, respect rate limits. Repository content is under each repository's own license | Stores repository metadata and links each record to its repository. Keeps each repository's declared license (`RAW_GITHUB.license_spdx`). The README sample is used only to extract catalog fields, and the catalog links to the original |
 | Course syllabi | The 20 PDFs are **AI-compiled summaries of public course listings**, not the providers' own documents (`content_note` in the seed and the catalog)                                                                                                                                                                                                                                                                 | Each row names the provider and links to its public page; the app shows the `content_note` next to each syllabus                                                                                                                          |
 
-**Licenses recorded in the raw data (top values):**
+**Licenses recorded in the raw data (top values, 2027-01-01):**
 
 | arXiv license                        | Papers  |     | GitHub license | Repositories |
 | ------------------------------------ | ------- | --- | -------------- | ------------ |
-| arXiv non-exclusive distribution 1.0 | 629,319 |     | MIT            | 14,270       |
-| CC BY 4.0                            | 316,227 |     | none declared  | 11,258       |
-| CC BY-NC-ND 4.0                      | 52,626  |     | Apache-2.0     | 8,505        |
-| CC BY-NC-SA 4.0                      | 44,506  |     | NOASSERTION    | 2,434        |
-| CC BY-SA 4.0                         | 20,819  |     | GPL-3.0        | 1,882        |
-| none given                           | 8,768   |     | BSD-3-Clause   | 744          |
+| arXiv non-exclusive distribution 1.0 | 631,238 |     | MIT            | 14,307       |
+| CC BY 4.0                            | 317,538 |     | none declared  | 11,266       |
+| CC BY-NC-ND 4.0                      | 52,764  |     | Apache-2.0     | 8,522        |
+| CC BY-NC-SA 4.0                      | 44,608  |     | NOASSERTION    | 2,448        |
+| CC BY-SA 4.0                         | 20,852  |     | GPL-3.0        | 1,884        |
+| none given                           | 8,767   |     | BSD-3-Clause   | 744          |
 
 ## 4. Setup and run
 
@@ -163,16 +163,16 @@ GROUP BY ROLLUP (data_source)
 ORDER BY data_source NULLS LAST;
 ```
 
-Result (2026-12-30):
+Result (2027-01-01, after the 2026 loads were completed):
 
 | data_source | resource_records | distinct_resource_ids |
 | ----------- | ---------------- | --------------------- |
-| arxiv       | 1,085,263        | 1,085,263             |
-| github      | 41,424           | 41,424                |
-| **total**   | **1,126,687**    | **1,126,687**         |
+| arxiv       | 1,088,785        | 1,088,785             |
+| github      | 41,509           | 41,509                |
+| **total**   | **1,130,294**    | **1,130,294**         |
 
 The 20 syllabi come on top. After the quality gate, the catalog
-(`dim_resource_catalog`) holds 1,126,648 resources and 59 are quarantined.
+(`dim_resource_catalog`) holds 1,130,254 resources and 60 are quarantined.
 
 ## 6. Data quality
 
@@ -186,7 +186,7 @@ Two levels of checks ([technical manual 5](docs/technical_manual.md#5-data-quali
 **Passing run:** `EXECUTE DBT PROJECT BOOTCAMP.LEARNINGPATH.LEARNINGPATH_DBT ARGS =
 'build'`: **PASS=113, WARN=0, ERROR=0** (7 seeds, 11 models, 95 tests).
 
-**Bad-record demo** ([`sql/demo_bad_record.sql`](sql/demo_bad_record.sql)): a fake
+**Bad-record demo** ([`demo/demo_bad_record.sql`](demo/demo_bad_record.sql)): a fake
 repository whose README says "free" with a price of 499. After `dbt build`, it was in
 `quarantine_resources` with broken rule `FREE_WITH_PRICE`, it was not in the catalog,
 and the build still passed. It was then removed
@@ -283,7 +283,8 @@ dbt Docs page; full list in [technical manual 3](docs/technical_manual.md#3-data
 | [`pipeline/`](pipeline)                 | the task graph, the load step, the dbt project deploy, verify script              |
 | [`learningpath_app/`](learningpath_app) | the Streamlit app                                                                 |
 | [`labeling_app/`](labeling_app)         | the Streamlit app used to hand-label the sample                                   |
-| [`sql/`](sql)                           | one-time setup scripts and the demo scripts                                       |
+| [`sql/`](sql)                           | one-time setup scripts                                                            |
+| [`demo/`](demo)                         | the demo script and the demo record scripts                                       |
 | [`docs/`](docs)                         | manuals, design, lineage, decision log, proposal, screenshots                     |
 
 ## 11. Limitations

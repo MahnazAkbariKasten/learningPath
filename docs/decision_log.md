@@ -85,7 +85,7 @@ reworded to match. The bad-record demo keeps the name the proposal uses.
 pipeline run, which made it unclear what stops the pipeline run and what doesn't.
 
 **Where:** `int_resource_quality.sql`, `quarantine_resources.sql`, `_marts.yml`,
-`_intermediate.yml`, `sql/demo_bad_record.sql`; technical manual 3.6, 5.5;
+`_intermediate.yml`, `demo/demo_bad_record.sql`; technical manual 3.6, 5.5;
 `data_lineage.md`, `high_level_design.md`, `user_manual.md`.
 
 ---
@@ -216,7 +216,7 @@ cutoff stays at 0.55.
 **Why:** it shows quarantine working on real data, and the cutoff applies to all
 data sources. The Stanford PDF used in the lineage demo is in the catalog.
 
-**Implemented in:** `sql/demo_bad_record.sql` (bad-record demo); results in technical
+**Implemented in:** `demo/demo_bad_record.sql` (bad-record demo); results in technical
 manual 5.4 and 5.5.
 
 ---
